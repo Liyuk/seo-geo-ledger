@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.seo-geo-ledger/
+artifacts/
+*.tsbuildinfo
+.DS_Store
+coverage/
+output/
+tmp/

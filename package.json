@@ -1,0 +1,41 @@
+{
+  "name": "seo-geo-ledger",
+  "version": "1.0.0",
+  "description": "Evidence-first SEO & GEO engineering ledger — build-time page contracts, append-only GSC & GenAI signals, frozen-timeline experiments, and replayable claim-support verification (zero black-box scores).",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "bin": {
+    "seo-geo-ledger": "./bin/seo-geo-ledger.mjs",
+    "sgl": "./bin/seo-geo-ledger.mjs"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.web.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "test": "npm run build && node --test dist/tests/*.test.js",
+    "build:demo": "npm run build && node bin/seo-geo-ledger.mjs build-demo --out docs",
+    "ci": "npm run typecheck && npm test && npm run build:demo"
+  },
+  "keywords": [
+    "seo",
+    "geo",
+    "generative-engine-optimization",
+    "search-console",
+    "page-contract",
+    "ab-testing",
+    "srm",
+    "cuped",
+    "mcp"
+  ],
+  "author": "Liyuk",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Liyuk/seo-geo-ledger.git"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}

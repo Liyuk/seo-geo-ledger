@@ -1,0 +1,129 @@
+---
+title: "seo-geo-ledger：把页面合同、GSC 台账、实验时间线与 GEO 证据回放收进本地工程账本"
+seoTitle: "seo-geo-ledger：零黑箱分数的 SEO 与 GEO 工程台账"
+description: "拒绝把 AI 引用和搜索表现揉成一个 0–100 虚荣分数：用零运行时依赖的 Node 24 + TypeScript 台账连接 dist/ 页面合同、GSC 与 GenAI 信号、SRM 冻结实验和可回放主张核验。"
+primaryQuery: "开源 GEO 优化工具 证据台账"
+searchIntent: project
+relatedQueries:
+  - "SEO 页面合同 CI 检查工具"
+  - "GSC GenAI API 机会台账"
+  - "SEO 实验 SRM 与 CUPED 检验"
+  - "robots.txt AI 爬虫审计"
+createdAt: 2026-12-14
+locale: zh-CN
+translationStatus: original
+status: active
+repositoryUrl: https://github.com/Liyuk/seo-geo-ledger
+draft: true
+tags: [seo, technical-seo, ai, observability, reliability, metrics, open-source, typescript]
+translationKey: 2026/12/seo-geo-ledger
+---
+
+[GitHub 仓库](https://github.com/Liyuk/seo-geo-ledger) · [在线交互式 4 标签 Demo（Seed = 20261214）](https://liyuk.github.io/seo-geo-ledger/) · [v1.0.0 发布说明](https://github.com/Liyuk/seo-geo-ledger/releases/tag/v1.0.0)
+
+今年八月我在个人站里连续写了五篇搜索增长工程笔记，从技术 SEO 页面合同、提交与收录状态机、关键词需求台账，一直追到 SEO 实验时间线和从 SEO 到 GEO 的证据核验。当时站里也已经跑着几套脚本：`audit-seo.mjs` 拦住上线前的页面元数据事故，`seo-signals.mjs` 与 `seo-match.mjs` 负责把 Google Search Console 数据写进本地 JSONL 再生成每周机会报告。
+
+写完以后反而越发觉得别扭。一方面，站内脚本跟博客自身紧耦合（硬编码着域名和目录约定），换个静态站或文档库就不能直接拿来用；另一方面，市面上涌出大量打着 GEO 旗号的工具，动辄给网站打出 `78/100` 之类的"AI 可见性总分"，或者跑一次模型问句就打印绿勾 `CITED`，却没有人把 **被提到、被引用、引用片段真的支持回答主张** 这三件完全不同的事分开记账，也没有工具肯老老实实承认 `403` / `robots.txt` 拦截就是 `Blocked` 而不是 `Pass`。于是我把那套工程做法抽出来做成独立工具，就是 [seo-geo-ledger](https://github.com/Liyuk/seo-geo-ledger)。
+
+## 问题出在分数和割裂的工具链
+
+做独立站点或技术文档的搜索增长，日常经常在四种互相不认账的数据里打转：
+
+- **构建期 HTML 与 301 迁移：** 上线前漏掉双向 `hreflang`、把 `noindex` 页放进 Sitemap、或者重构目录时留下一条两跳 301 链。
+- **GSC 与新版 GenAI 聚合：** 传统 Web 查询有平均排名，但 2026 年 12 月 Google Search Console API 补上 AI Overviews / AI Mode 数据后，明确省略了平均排名和 prompt 级别拆解——拿不到排名位置，按常规 CTR 曲线算机会就会失真。
+- **实验归因和爬虫延迟：** 今天上线新模板，搜索系统过一周才重抓重索引；分流键撞上 CDN 缓存导致处理组比例偏到 56.8%，或者一篇热点文章拉高均值，没有先过样本比例检验就宣布实验有效。
+- **生成式回答漂移：** 同一个问题跑三次 AI 搜索，结果本身就会抖动；甚至模型引用了你的官网链接，正文给的步骤却是上一版本的旧参数。
+
+大部分工具解决的是其中某一段，或者直接用一个复合总分把四件事盖住。我需要的是一个足够薄、能放进 CI、能在本地离线回放、并且坚决拒绝替人编造确定性的本地工程台账。
+
+## 系统结构与关键设计取舍
+
+整个仓库只放 Node 24 与严格模式 TypeScript（唯一运行时零第三方依赖，仅 `typescript` 与 `@types/node` 作为开发依赖），避免日后被数据库容器或重型框架拖垮维护成本。四条模块围绕同一套页面、版本哈希和查询标识串联：
+
+```mermaid
+flowchart LR
+    A["Static Build (dist/) & 301 CSV"] --> B["Page Contract & Migration Gate (src/audit/)"]
+    C["GSC CSV/API & Dec 2026 GenAI API"] --> D["Append-Only Privacy-Guarded Ledger (src/ledger/)"]
+    B --> D
+    E["Offline Replay / BYOK (N >= 3) & robots.txt"] --> F["Tri-Label GEO Evidence State Machine (src/geo/)"]
+    G["Frozen Spec + 4 Lag Timestamps"] --> H["SRM Chi-Square, CUPED & 6-Layer Triage (src/experiments/)"]
+    B --> I["CLI, Read-Only MCP & 4-Tab Dashboard"]
+    D --> I
+    F --> I
+    H --> I
+```
+
+设计过程中有三处取舍如果反着选看起来会更讨巧，但放到真实工程约束下都会出问题：
+
+1. **为什么坚决砍掉 `0–100` 复合总分，改用三层分立标签和单独的分子分母。**  
+   如果把 Mention、Citation、Claim Support 和技术巡检按权重加成一个 `82/100`，业务方只会盯着总分涨了两分还是跌了两分，却看不出"Citation 是 `76.7%`，但引用段落真正支持主张的只有 `36.7%`，另有超过一半是没提品牌或缺乏支持的幽灵引用"。而且一旦某个页面返回 HTTP 403 WAF 拦截或被 `robots.txt` 屏蔽，加权分数往往被迫按 `0` 处理或直接跳过。`seo-geo-ledger` 在代码里直接把 `Blocked`、`Excluded`、`Unknown` 设为阻断终态：只要存在未核验或被拦截的目标，总体覆盖判定就锁死在 `INCOMPLETE_OR_BLOCKED`，不会伪造 `Pass`。
+
+2. **为什么选无数据库的 JSONL + 单页离线看板，而不是像 Elmo 那样上 Docker + PostgreSQL。**  
+   自托管 Postgres 适合团队长期跑后台任务和消费者界面爬虫，但对静态站、文档工程仓库和本地 AI Coding Agent 工作流来说太重了。我们选择把 GSC 查询与 GenAI 聚合数据放进带路径守卫的只增不改 JSONL 目录（代码强制拒绝写进 `dist/`、`docs/`、`public/`），按 `date|page|query` 去重，最新快照覆盖旧行；这样换取的代价是不支持跨千万级网页的在线分布式爬取，但换来零数据库迁移成本、随 `git` 分离私有数据，以及本地一键出图和进 CI 门禁。
+
+3. **为什么给实验引擎加硬性的 SRM 卡方阻断，而不是直接输出 CUPED 方差缩减后的 uplift。**  
+   CUPED 确实能用实验前协变量压低方差，但它修复不了分流泄漏或抓取滞后。实操里最容易发生的陷阱是："实验组表面涨了 9%，用 CUPED 一算显著了，赶紧全量。"所以在 `src/experiments/protocol.ts` 里，规范化 SHA-256 冻结校验、样本比例卡方检验（`alpha = 0.001`）和版本一致性检查必须排在 CUPED 之前；任何一项没过，引擎直接返回 `BlockedBySRM` 并将 `cupedMetrics` 置空，逼着先把分流和缓存查清楚。
+
+## 和现有开源、商业方案的边界对比
+
+动手前，我按 2026 年 12 月 14 日实测的公开仓库状态、基准测试结果和商业定价，把几类代表方案放在同一张表里对照过：
+
+| 工具 / 产品 | 授权与成本（2026-12） | 核心定位 | 技术栈与部署门槛 | 数据与隐私边界 | 主要长处 | 真实局限与不适配处 |
+|---|---|---|---|---|---|---|
+| **geo-seo-claude** | MIT / 免费（导流社群） | Claude Code 技能包（`12,306★`），偏 0–100 审计与客户 PDF 提案 | 低：Markdown 技能 + Python PDF 脚本 | 本地抓取，经用户 Claude Code 会话分析 | 出报告快、客户提案展示好看 | 输出黑箱 0–100 分；公开基准测出 2 条虚假结论（跳过 `robots.txt` 屏蔽页后幻觉报错）；缺 GSC 与实验时间线 |
+| **Elmo** | MIT / Elmo Cloud 付费版 | 开源 AEO/GEO 可见性追踪器（`869★`） | 中偏高：Docker Compose + Postgres + 采集 worker | 自托管 Postgres 存原始回答与引用 | 所有指标可由原始回答重算，带 query fan-out 与 MCP | 运维重；缺 `page_version` 哈希绑定、主张证据核验状态机与构建期页面合同 |
+| **searchstack-aeo** | MIT / 免费 CLI（BYOK） | 面向独立创始人的多合一 Python CLI（`115★`） | 低：`pip install` + TOML 配置 | 本地快照与配置，可接 Ollama | 把 GSC、站点检查和多 LLM 引用放进同一条 cron 命令 | 把单次提问结果当成真值；重度依赖 DataForSEO；无来源片段核验与实验 SRM 门禁 |
+| **Unlighthouse** | MIT / 免费开源 | 全站并发 Lighthouse 扫描器（`4,996★`） | 低：Node + 无头 Chromium | 本地或 CI 输出产物 | 模板级性能、无障碍与基础 SEO 回归极快 | 不查 AI 爬虫、不查双向 `hreflang` 与 JSON-LD `@graph`，无 GSC 或实验模块 |
+| **Profound** | 商业 SaaS / 企业定制（估算 \$36k–\$100k+/yr） | 企业级 AI 可见性与 Prompt Demand 平台 | 零本地部署，需走销售演示签约 | 多租户云端托管（SOC 2） | 覆盖 10+ 引擎、URL 级引用、Prompt Volumes 与 CDN Bot 日志 | 个人工程师与中小团队成本不可承受；捆绑"AI Marketer"自动产文且评分黑箱 |
+| **Peec AI** | 商业 SaaS / \$95–\$495+/mo | 面向市场团队的自助 AI 搜索分析与 CDN 日志 | 零本地部署（SaaS） | 多租户云端（SOC 2），全档位提供 MCP | 按条计费清晰，支持基于用户提供事实做有限条数核查 | 自助档位事实核查上限 5–25 条；缺页面版本绑定、CI 构建合同与实验因果校验 |
+| **Ahrefs Brand Radar** | 商业 SaaS / \$199/mo 起 | 基于 5.78 亿提示词索引的 AI Share of Voice | 零本地部署（SaaS） | 专有点击流与词库托管在 Ahrefs | 公开统计口径，带 `Found in` 未引用召回页与外链关联 | 高频定制检查昂贵；月度刷新节奏；无本地 GSC 台账与主张级验证 |
+| **Screaming Frog SEO Spider** | 桌面商业软件 / \$279/年/人 | 行业标准技术 SEO 桌面爬虫 | 桌面端安装，受本机内存与 SSD 约束 | 100% 本机运行 | 抓取状态码、重定向链、Schema 与迁移对比精度极高 | 不是 CI 构建产物门禁；按人头付费；不含 GEO 多次回放、主张核验与 SRM 实验引擎 |
+| **`seo-geo-ledger`** | MIT / 免费开源 | 证据优先的本地 SEO & GEO 工程台账 | 极轻：Node 24 + TypeScript，零运行时依赖 | 100% 本地优先，隐私守卫阻断落盘到构建目录 | 把 `dist/` 合同、GSC/GenAI 台账、SRM 实验与三态 GEO 回放串在同一份可审计数据模型里 | 故意不做营销托管面板、客户提案 PDF、千万级桌面爬虫与自动产文流水线 |
+
+## 用 Seed = 20261214 合成数据跑通四个工作台
+
+为了让仓库克隆下来就能直接验证所有边界逻辑（而不依赖真实隐私账本或付费 API Key），项目内置了确定性合成数据生成器 `src/demo/synthetic-dataset.ts`（固定种子 `Seed = 20261214`），并在构建 `docs/index.html` 时把 48 个双语页面直接喂给真实的 `auditPages()` 引擎现算。
+
+### Tab 1：GEO 证据状态机与爬虫策略守卫
+
+![GEO 证据状态机与审计完整性守卫看板，展示 4 项独立比率卡片、多引擎 N=3 堆叠柱图与单条 SHA-256 证据溯源面板](/images/projects/seo-geo-ledger/hero.webp)
+*Tab 1（`?tab=geo`）：36 条多引擎回放（4 个问题 × 3 个引擎 × N=3 轮），明确区分 Mention、Citation、Claim Support 与被拦截样本。*
+
+这组合成数据里放进了几种线上最容易漏掉的边界情形：
+
+- 整体 **Mention Rate** 为 `22/30`（`73.3%`），**Citation Rate** 为 `23/30`（`76.7%`），但真正通过页面片段校验的 **Claim Support Rate** 只有 `11/30`（`36.7%`，占已引用回答的 `47.8%`），另有 `12/23`（`52.2%`）属于没提品牌或无法佐证主张的 **Ghost Citation**。
+- `Q-002`（Webhook 签名验证）在 ChatGPT Search 出现两次 `Contradicted`（把 `v3.2` 要求的 `HMAC-SHA256` 错答成已废弃的 `HMAC-SHA1`），在 Perplexity 出现两次 `Stale`（引用的 `page_version_sha` 仍是旧版哈希，和当前文档版本不一致）。
+- `Q-004`（企业 SLA 页面）在 Perplexity 遇到 HTTP `403` WAF 拦截（`3` 条 `Blocked`），在 Claude Search 被 `robots.txt` 禁止抓取 `/enterprise/`（`3` 条 `Excluded`）。状态机把这 `6` 条锁在不可通过状态，整份报告判定为 `INCOMPLETE_OR_BLOCKED`，而不是强行给一个好看的及格分。
+
+### Tab 2：GSC 机会台账、GenAI 隔离表与三问门禁
+
+![GSC 与 GenAI 机会台账看板，展示按排名分桶的站内中位数 CTR 基线图、180 条查询筛选表与三问可回答性门禁](/images/projects/seo-geo-ledger/ledger-tab.webp)
+*Tab 2（`?tab=ledger`）：180 条双语查询跨越 12 周，结合 2026 年 12 月 GSC GenAI 聚合视图与三问门禁。*
+
+台账模块按本站自身排名段中位数算 CTR 基线（例如 `Pos 1-3` 中位数 `13.4%`，`Pos 4-7` 中位数 `7.7%`），从中筛出 `10` 条冲刺词（`Pos 8-20`）、`11` 条低 CTR 异常词、`8` 条内部蚕食、`15` 条衰退词、`6` 条内容缺口和 `6` 条内链遗漏。每条内容缺口在准许新建页面之前，必须过一遍"需求证据 → 已有页面覆盖度 < 80% → 负责人与过期退场规则"三问门禁：演示中给 `grpc bidirectional streaming` 补齐了负责人和 90 天退场条件后放行 `CREATE_NEW_PAGE`，而缺少退场条件的候选则被卡在 `RESEARCH_QUEUE`。同时 GenAI 聚合视图合计 `25,940` 次展示与 `907` 次点击，但 `Pos` 列强制显示为 `N/A`，不伪造 `0`。
+
+### Tab 3：双阶段页面合同与 301 迁移链检查
+
+![页面合同与 301 迁移审计看板，展示 48 个双语静态页面检查矩阵、路由详情面板与 14 条重定向映射校验表](/images/projects/seo-geo-ledger/contract-tab.webp)
+*Tab 3（`?tab=contract`）：真实运行 `auditPages()` 扫描 48 个生成 HTML 页与 14 条迁移规则。*
+
+`48` 个页面里有 `43` 个通过、`1` 个正常排除（`noindex`）、`4` 个在构建期被精准拦下：`TITLE_OVER_BUDGET`（超 60 视觉列）、`HREFLANG_NOT_BIDIRECTIONAL`（英文页缺中文反向链接）、`EMPTY_JS_SHELL`（无 SSR 正文与 `<h1>`）以及 `NOINDEX_IN_SITEMAP`（不索引页误进 Sitemap）。右侧 301 迁移表对 14 条规则算得 `85.7%` 清洁覆盖率（`12/14`），提前揪出了 `/v1/limits -> /v2/rate-limiting -> /docs/rate-limits/` 这条两跳链和 `/v2/quotas` 的 canonical 指向冲突。
+
+### Tab 4：冻结时间线实验、SRM 门禁与事故分诊
+
+![冻结时间线实验与流量事故分诊看板，展示 EXP-2026-11A 被 SRM 卡方检验阻断的红色警戒横幅、4 个错位时间戳轨迹图与六层排查清单](/images/projects/seo-geo-ledger/experiment-timeline.webp)
+*Tab 4（`?tab=experiments`）：对照展示被阻断的 SRM/抓取滞后陷阱实验与通过 CUPED 采纳的对照实验。*
+
+`EXP-2026-11A` 复现的是线上最容易误判的陷阱：分流受 CDN 缓存泄漏影响偏成 `56.8% / 43.2%`（卡方 $\chi^2 = 18.50$，$p = 1.70 \times 10^{-5} < 0.001$），版本一致率只有 `88.0%`，还叠加了一篇热点页污染和仅 4 天的索引后观察窗口。系统直接锁死成 `BlockedBySRM` 并拒绝输出任何 uplift 或 CUPED 值；切换到 `EXP-2026-12B` 时，分流通过（$p = 0.613$）、21 天索引后窗口走完、版本一致率 `99.2%`，CUPED 才解锁出方差下降 `61.9%`、净提升 `+11.07%`（95% CI `[+8.88%, +13.26%]`）并给出 `Adopt`。下方 `INC-2026-12-10` 则按六层因果顺序保留前两层"已查且无变化"的负向证据，把故障定在第三层误配的 `noindex` 与站点地图冲突，而不是一上来甩锅给核心算法更新。
+
+## 当前进度、限制与明确不做的边界
+
+当前 `v1.0.0` 已在本地与 GitHub Actions（Node 24）跑通 `17` 项单元测试与集成测试、`tsc --noEmit` 双目标类型检查和交互式静态 Demo 构建，并打包了只读 `--mcp` stdio 服务（`geo_eval_summary`、`geo_robots_check`、`audit_pages_summary`、`ledger_opportunity_summary`、`experiment_gate_check`）。
+
+真实的限制也写清楚：
+
+1. **没有真实线上爬虫 IP 库验证：** `geo robots` 只检验 `robots.txt` 规则策略；想确认流量究竟是不是真实的 OpenAI 或 Perplexity 节点，仍然需要拿 CDN/WAF 日志对照官方公开 IP 段。
+2. **不包含消费端无头浏览器反代抓取：** BYOK 适配器走标准 API 探测；Google AI Overviews 或 ChatGPT 网页端的流式 DOM 差异仍需使用固定回放快照或合法外部采集数据源导入 `--answers`。
+3. **只读边界不可越权：** CLI 和 MCP 都刻意不提供改写文章正文、自动发布草稿或直接提交平台收录的写入动作，所有修订队列和机会报告都需要人审后改动源码。
+
+如果你需要面向非技术市场团队的云端看板、SEO 代理商用的 0–100 客户提案报告、千万级电商视觉爬虫、自动扩写生成流水线，或者第三方外链与词量数据库，**不要用 `seo-geo-ledger`** —— Peec AI、geo-seo-claude、Screaming Frog 和 Ahrefs 各自覆盖那些层。这套工具面向的是希望把搜索和生成式回答表现当作可复现工程账本、愿意把门禁接进本地和 CI 的工程师与技术文档团队。

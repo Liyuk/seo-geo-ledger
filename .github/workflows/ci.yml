@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Install dev dependencies
+        run: npm ci
+
+      - name: Typecheck Node and browser TypeScript targets
+        run: npm run typecheck
+
+      - name: Build and run Node test suite
+        run: npm test
+
+      - name: Rebuild deterministic synthetic demo dashboard
+        run: npm run build:demo
+
+      - name: Verify CLI entrypoint smoke checks
+        run: |
+          node bin/seo-geo-ledger.mjs --help
+          node -e 'import("./dist/src/demo/synthetic-dataset.js").then(async m => {
+            const d = await m.buildSyntheticDemoDataset();
+            if (d.seed !== 20261214 || d.contractReport.checkedPages !== 48 || d.ledgerReport.totalQueries !== 180 || d.geoReport.totalRuns !== 36) {
+              throw new Error("Synthetic demo invariant mismatch");
+            }
+          })'
