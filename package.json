@@ -1,6 +1,6 @@
 {
   "name": "seo-geo-ledger",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Evidence-first SEO & GEO engineering ledger — build-time page contracts, append-only GSC & GenAI signals, frozen-timeline experiments, and replayable claim-support verification (zero black-box scores).",
   "license": "MIT",
   "type": "module",

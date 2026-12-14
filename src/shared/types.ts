@@ -13,7 +13,7 @@ export type CoverageState =
   | 'Unknown'
   | 'NotApplicable';
 
-export type PresenceState = 'NotMentioned' | 'Mentioned' | 'Cited';
+export type PresenceState = 'NotMentioned' | 'Retrieved' | 'Mentioned' | 'Cited';
 
 export type ClaimSupportState =
   | 'ClaimSupported'
@@ -24,6 +24,7 @@ export type ClaimSupportState =
 
 export type EvidenceLifecycleState =
   | 'Unknown'
+  | 'Retrieved'
   | 'Mentioned'
   | 'Cited'
   | 'GhostCited'
@@ -56,6 +57,73 @@ export interface GeoCrawlerRuleResult {
   verificationNote: string;
 }
 
+export type BotLogMismatchType =
+  | 'ALIGNED'
+  | 'DISALLOWED_BOT_SERVED_200'
+  | 'ALLOWED_BOT_WAF_BLOCKED'
+  | 'ALLOWED_BOT_ORIGIN_ERROR';
+
+export interface BotAccessLogRow {
+  timestamp: string;
+  userAgent: string;
+  path: string;
+  status: number;
+  ip?: string;
+  asn?: string;
+  ipVerified?: boolean;
+}
+
+export interface BotLogMismatchRecord {
+  timestamp: string;
+  userAgent: string;
+  matchedBot: string;
+  category: CrawlerCategory;
+  path: string;
+  status: number;
+  robotsAllowed: boolean;
+  matchedRule: string;
+  mismatchType: Exclude<BotLogMismatchType, 'ALIGNED'>;
+  severity: 'error' | 'warning';
+  ip: string | null;
+  asn: string | null;
+  ipVerified: boolean;
+  detail: string;
+}
+
+export interface BotLogSummary {
+  userAgent: string;
+  category: CrawlerCategory;
+  totalHits: number;
+  alignedHits: number;
+  status2xx: number;
+  status403_429: number;
+  status5xx: number;
+  disallowedServed200: number;
+  allowedWafBlocked: number;
+  originErrors: number;
+  verdict:
+    | 'Aligned'
+    | 'DisallowedServed200'
+    | 'AllowedWafBlocked'
+    | 'MixedMismatch'
+    | 'OriginError'
+    | 'NoTraffic';
+}
+
+export interface BotLogAuditReport {
+  analyzedAt: string;
+  totalLogRows: number;
+  matchedBotRows: number;
+  alignedCount: number;
+  mismatchCount: number;
+  disallowedServed200Count: number;
+  allowedWafBlockedCount: number;
+  originErrorCount: number;
+  disclaimer: string;
+  byBot: BotLogSummary[];
+  mismatches: BotLogMismatchRecord[];
+}
+
 export interface GeoSourcePageRecord {
   url: string;
   versionSha: string;
@@ -77,6 +145,10 @@ export interface GeoObservationInput {
   page_version_sha: string;
   brand_mentioned: boolean;
   citation_url?: string | null;
+  fan_out_queries?: string[];
+  fanOutQueries?: string[];
+  retrieved_urls?: string[];
+  found_in_grounding?: boolean;
   expected_claim: string;
   source_span?: string | null;
   answer_excerpt: string;
@@ -108,6 +180,10 @@ export interface GeoObservationRecord {
   lifecycleState: EvidenceLifecycleState;
   brandMentioned: boolean;
   citation_url: string | null;
+  fanOutQueries: string[];
+  retrievedUrls: string[];
+  foundInGrounding: boolean;
+  foundInUncited: boolean;
   evidence_id: string;
   expected_claim: string;
   source_span: string | null;
@@ -138,12 +214,14 @@ export interface GeoPromptConditionSummary {
   checkedRuns: number;
   blockedRuns: number;
   mentionRuns: number;
+  foundInRuns: number;
   citedRuns: number;
   supportedRuns: number;
   contradictedRuns: number;
   staleRuns: number;
   unverifiedRuns: number;
   ghostRuns: number;
+  fanOutQueries: string[];
   stabilityLabel: string;
   observations: GeoObservationRecord[];
 }
@@ -175,6 +253,7 @@ export interface GeoEvaluationReport {
   insufficientRepeatConditions: number;
   metrics: {
     mentionRate: GeoRatioMetric;
+    foundInRate: GeoRatioMetric;
     citationRate: GeoRatioMetric;
     claimSupportRate: GeoRatioMetric;
     citedSupportRate: GeoRatioMetric;
@@ -227,6 +306,36 @@ export interface PageContractRecord {
   issues: PageContractIssue[];
 }
 
+export interface LlmsTxtLinkCheck {
+  url: string;
+  resolvedRoute: string | null;
+  existsInDist: boolean;
+  noindex: boolean;
+  canonicalUrl: string | null;
+  matchesCanonical: boolean;
+  foreignOrigin: boolean;
+  status:
+    | 'Valid'
+    | 'DeadLink'
+    | 'NoindexLeak'
+    | 'CanonicalMismatch'
+    | 'ForeignOrigin'
+    | 'InvalidUrl';
+  detail: string;
+}
+
+export interface LlmsTxtReport {
+  present: boolean;
+  navigationHygieneNotice: string;
+  totalLinks: number;
+  validCount: number;
+  deadLinkCount: number;
+  noindexLinkCount: number;
+  canonicalMismatchCount: number;
+  foreignLinkCount: number;
+  links: LlmsTxtLinkCheck[];
+}
+
 export interface PageContractReport {
   origin: string;
   distDir: string;
@@ -240,6 +349,7 @@ export interface PageContractReport {
   robotsTxtPresent: boolean;
   robotsSitemapValid: boolean;
   llmsTxtPresent: boolean;
+  llmsTxtReport: LlmsTxtReport;
   pages: PageContractRecord[];
   errors: PageContractIssue[];
   warnings: PageContractIssue[];
@@ -691,6 +801,7 @@ export interface DemoDatasetBundle {
   generatedAt: string;
   domain: string;
   geoReport: GeoEvaluationReport;
+  botLogReport: BotLogAuditReport;
   ledgerReport: LedgerReport;
   contractReport: PageContractReport;
   migrationReport: MigrationAuditReport;

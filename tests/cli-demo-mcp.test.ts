@@ -16,24 +16,71 @@ test('Synthetic Seed=20261214 dataset is deterministic and matches exact structu
 
   assert.equal(d1.seed, 20261214);
   assert.equal(d1.contractReport.checkedPages, 48);
+  assert.equal(d1.contractReport.llmsTxtReport.present, true);
+  assert.ok(d1.contractReport.llmsTxtReport.totalLinks >= 8);
   assert.equal(d1.ledgerReport.totalQueries, 180);
   assert.equal(d1.geoReport.totalRuns, 36);
+  assert.ok(d1.geoReport.metrics.foundInRate.numerator > 0);
+  assert.ok(d1.geoReport.conditions.every((c) => c.fanOutQueries.length > 0));
+  assert.ok(d1.botLogReport.mismatchCount >= 4);
   assert.equal(d1.experiments.length, 2);
   assert.equal(d1.experiments[0]?.verdict, 'BlockedBySRM');
   assert.equal(d1.experiments[1]?.verdict, 'Adopt');
 
   // Strict determinism check across two invocations
   assert.deepEqual(d1.geoReport.metrics, d2.geoReport.metrics);
+  assert.deepEqual(d1.botLogReport.mismatches, d2.botLogReport.mismatches);
   assert.deepEqual(d1.ledgerReport.flagCounts, d2.ledgerReport.flagCounts);
   assert.equal(d1.experiments[0]?.protocolHash, d2.experiments[0]?.protocolHash);
 });
 
-test('CLI binary runs geo eval, geo robots, ledger ingest/report, and exp check end-to-end', async () => {
+test('CLI binary runs geo eval, geo robots, geo bot-logs, ledger ingest/report, and exp check end-to-end', async () => {
   const tmp = await mkdtemp(path.join(os.tmpdir(), 'sgl-cli-test-'));
   const bin = path.resolve('bin/seo-geo-ledger.mjs');
   try {
     const robotsPath = path.join(tmp, 'robots.txt');
     await writeFile(robotsPath, 'User-agent: GPTBot\nDisallow: /\nUser-agent: OAI-SearchBot\nAllow: /\n');
+
+    const logsPath = path.join(tmp, 'access.jsonl');
+    await writeFile(
+      logsPath,
+      [
+        JSON.stringify({ timestamp: '2026-12-14T00:00:00Z', userAgent: 'GPTBot/1.2', path: '/docs/rate/', status: 200 }),
+        JSON.stringify({ timestamp: '2026-12-14T00:01:00Z', userAgent: 'OAI-SearchBot/1.0', path: '/docs/rate/', status: 403 }),
+      ].join('\n'),
+    );
+
+    const { stdout: botLogOut } = await execFileAsync('node', [
+      bin,
+      'geo',
+      'bot-logs',
+      '--robots',
+      robotsPath,
+      '--logs',
+      logsPath,
+      '--json',
+    ]);
+    const botLogParsed = JSON.parse(botLogOut) as {
+      disallowedServed200Count: number;
+      allowedWafBlockedCount: number;
+    };
+    assert.equal(botLogParsed.disallowedServed200Count, 1);
+    assert.equal(botLogParsed.allowedWafBlockedCount, 1);
+
+    await assert.rejects(
+      () =>
+        execFileAsync('node', [
+          bin,
+          'geo',
+          'bot-logs',
+          '--robots',
+          robotsPath,
+          '--logs',
+          logsPath,
+          '--fail-on-mismatch',
+        ]),
+      (err: unknown) => (err as { code?: number }).code === 1,
+    );
 
     const answersPath = path.join(tmp, 'answers.json');
     await writeFile(
@@ -176,14 +223,15 @@ test('CLI binary runs geo eval, geo robots, ledger ingest/report, and exp check 
 
 test('Read-only MCP server exposes safe tools and rejects unknown/mutating requests', async () => {
   const init = (await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'initialize' })) as {
-    serverInfo: { name: string };
+    serverInfo: { name: string; version: string };
   };
   assert.equal(init.serverInfo.name, 'seo-geo-ledger-mcp');
+  assert.equal(init.serverInfo.version, '1.1.0');
 
   const list = (await handleMcpRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list' })) as {
     tools: { name: string }[];
   };
-  assert.equal(list.tools.length, 5);
+  assert.equal(list.tools.length, 6);
 
   const geoCall = (await handleMcpRequest({
     jsonrpc: '2.0',
@@ -195,11 +243,20 @@ test('Read-only MCP server exposes safe tools and rejects unknown/mutating reque
   assert.equal(parsed.compositeScoreDisabled, true);
   assert.equal(parsed.totalRuns, 36);
 
+  const botCall = (await handleMcpRequest({
+    jsonrpc: '2.0',
+    id: 4,
+    method: 'tools/call',
+    params: { name: 'geo_bot_logs_analyze', arguments: {} },
+  })) as { content: { text: string }[] };
+  const botParsed = JSON.parse(botCall.content[0]!.text) as { mismatchCount: number };
+  assert.ok(botParsed.mismatchCount >= 4);
+
   await assert.rejects(
     () =>
       handleMcpRequest({
         jsonrpc: '2.0',
-        id: 4,
+        id: 5,
         method: 'tools/call',
         params: { name: 'publish_content', arguments: {} },
       }),

@@ -15,9 +15,11 @@ import {
   type TriagePacketInput,
 } from '../experiments/index.ts';
 import {
+  analyzeBotLogs,
   auditRobotsPolicies,
   evaluateGeoLedger,
   loadOfflineReplayInputs,
+  parseAccessLogJsonl,
 } from '../geo/index.ts';
 import {
   buildLedgerReport,
@@ -52,7 +54,7 @@ function hasFlag(args: string[], name: string): boolean {
 
 function usage(): string {
   return [
-    'seo-geo-ledger v1.0.0 — Evidence-first SEO & GEO engineering toolkit',
+    'seo-geo-ledger v1.1.0 — Evidence-first SEO & GEO engineering toolkit',
     '',
     'Commands:',
     '  audit-pages   --dist <dir> --origin <url> [--migrations <csv>] [--live] [--title-budget 60] [--json]',
@@ -60,6 +62,7 @@ function usage(): string {
     '  ledger report [--dir .seo-geo-ledger] [--dist <dir>] [--origin <url>] [--out <md>] [--json]',
     '  geo eval      --answers <file> [--pages <file>] [--robots <file>] [--min-runs 3] [--json]',
     '  geo robots    --robots <file> [--url /] [--json]',
+    '  geo bot-logs  --robots <robots.txt> --logs <access.jsonl> [--fail-on-mismatch] [--json]',
     '  exp check     --spec <file> --observations <file> [--events <file>] [--json]',
     '  exp triage    --packet <file> [--json]',
     '  build-demo    [--out docs] [--json]',
@@ -224,7 +227,7 @@ export async function runCli(argv: string[]): Promise<number> {
       process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
     } else {
       process.stdout.write(
-        `GEO Evaluation (${report.overallCoverageVerdict}): Mention=${(report.metrics.mentionRate.rate * 100).toFixed(1)}% (${report.metrics.mentionRate.numerator}/${report.metrics.mentionRate.denominator}), Citation=${(report.metrics.citationRate.rate * 100).toFixed(1)}%, ClaimSupport=${(report.metrics.claimSupportRate.rate * 100).toFixed(1)}%, Ghost=${report.metrics.ghostCitationRate.numerator}/${report.metrics.ghostCitationRate.denominator}, Blocked=${report.blockedRuns + report.excludedRuns}.\n`,
+        `GEO Evaluation (${report.overallCoverageVerdict}): Mention=${(report.metrics.mentionRate.rate * 100).toFixed(1)}% (${report.metrics.mentionRate.numerator}/${report.metrics.mentionRate.denominator}), Found-in=${(report.metrics.foundInRate.rate * 100).toFixed(1)}% (${report.metrics.foundInRate.numerator}/${report.metrics.foundInRate.denominator}), Citation=${(report.metrics.citationRate.rate * 100).toFixed(1)}%, ClaimSupport=${(report.metrics.claimSupportRate.rate * 100).toFixed(1)}%, Ghost=${report.metrics.ghostCitationRate.numerator}/${report.metrics.ghostCitationRate.denominator}, Blocked=${report.blockedRuns + report.excludedRuns}.\n`,
       );
     }
     return 0;
@@ -246,6 +249,28 @@ export async function runCli(argv: string[]): Promise<number> {
       }
     }
     return 0;
+  }
+
+  if (cmd === 'geo' && sub === 'bot-logs') {
+    const robotsPath = flagValue(argv, 'robots');
+    const logsPath = flagValue(argv, 'logs');
+    if (!robotsPath || !logsPath) {
+      throw new Error('geo bot-logs requires --robots <robots.txt> and --logs <access.jsonl>.');
+    }
+    const robotsTxt = await readFile(robotsPath, 'utf8');
+    const logRows = parseAccessLogJsonl(await readFile(logsPath, 'utf8'));
+    const report = analyzeBotLogs(robotsTxt, logRows);
+    if (jsonOut) {
+      process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    } else {
+      process.stdout.write(
+        `Bot Log Audit: ${report.matchedBotRows}/${report.totalLogRows} AI/search bot hits (${report.alignedCount} aligned, ${report.disallowedServed200Count} disallowed->200, ${report.allowedWafBlockedCount} allowed->403/429).\n`,
+      );
+      for (const m of report.mismatches) {
+        process.stderr.write(`  ! [${m.mismatchType}] ${m.matchedBot} ${m.status} ${m.path} (${m.matchedRule})\n`);
+      }
+    }
+    return hasFlag(argv, 'fail-on-mismatch') && report.mismatchCount > 0 ? 1 : 0;
   }
 
   if (cmd === 'exp' && sub === 'check') {

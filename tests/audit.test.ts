@@ -182,3 +182,75 @@ test('auditMigrationRules catches redirect chains, cycles, canonical conflicts, 
   );
   assert.equal(live[0]?.passed, true);
 });
+
+test('auditPages validates optional llms.txt for dist existence, noindex exclusion, and canonical match', async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), 'sgl-llms-test-'));
+  const origin = 'https://llms-hygiene.test';
+  try {
+    await mkdir(path.join(tmp, 'guide'), { recursive: true });
+    await mkdir(path.join(tmp, 'secret'), { recursive: true });
+    await mkdir(path.join(tmp, 'og'), { recursive: true });
+    await writeFile(path.join(tmp, 'og', 'card.png'), minimalPng(1200, 630));
+
+    const makePage = (route: string, noindex = false) => `<!doctype html>
+<html lang="en">
+<head>
+  <title>Guide Page</title>
+  <meta name="description" content="Navigation hygiene test page.">
+  <meta name="robots" content="${noindex ? 'noindex, nofollow' : 'index, follow'}">
+  <link rel="canonical" href="${origin}${route}">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Guide Page">
+  <meta property="og:description" content="Navigation hygiene test page.">
+  <meta property="og:url" content="${origin}${route}">
+  <meta property="og:image" content="${origin}/og/card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">${JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'WebSite', '@id': `${origin}/#site` },
+      { '@type': 'WebPage', '@id': `${origin}${route}#page`, url: `${origin}${route}`, inLanguage: 'en' },
+      { '@type': 'Article', '@id': `${origin}${route}#art`, url: `${origin}${route}`, inLanguage: 'en', datePublished: '2026-12-01' },
+    ],
+  })}</script>
+</head>
+<body><main><h1>Guide</h1><p>Server rendered body text for navigation hygiene validation.</p></main></body>
+</html>`;
+
+    await writeFile(path.join(tmp, 'guide', 'index.html'), makePage('/guide/', false));
+    await writeFile(path.join(tmp, 'secret', 'index.html'), makePage('/secret/', true));
+    await writeFile(path.join(tmp, 'sitemap.xml'), `<urlset><url><loc>${origin}/guide/</loc></url></urlset>`);
+    await writeFile(path.join(tmp, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`);
+
+    await writeFile(
+      path.join(tmp, 'llms.txt'),
+      [
+        `# Docs Index`,
+        `- [Valid Guide](${origin}/guide/)`,
+        `- [Non-Canonical Missing Slash](${origin}/guide)`,
+        `- [Secret Noindex](${origin}/secret/)`,
+        `- [Dead Route](${origin}/missing-page/)`,
+      ].join('\n'),
+    );
+
+    const report = await auditPages({ distDir: tmp, origin });
+    assert.equal(report.llmsTxtPresent, true);
+    assert.equal(report.llmsTxtReport.present, true);
+    assert.match(report.llmsTxtReport.navigationHygieneNotice, /navigation hygiene/i);
+    assert.match(report.llmsTxtReport.navigationHygieneNotice, /never.*citation guarantee/i);
+    assert.equal(report.llmsTxtReport.totalLinks, 4);
+    assert.equal(report.llmsTxtReport.validCount, 1);
+    assert.equal(report.llmsTxtReport.canonicalMismatchCount, 1);
+    assert.equal(report.llmsTxtReport.noindexLinkCount, 1);
+    assert.equal(report.llmsTxtReport.deadLinkCount, 1);
+
+    const errCodes = new Set(report.errors.map((e) => e.code));
+    assert.ok(errCodes.has('LLMS_CANONICAL_MISMATCH'));
+    assert.ok(errCodes.has('LLMS_NOINDEX_LINK'));
+    assert.ok(errCodes.has('LLMS_DEAD_LINK'));
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});

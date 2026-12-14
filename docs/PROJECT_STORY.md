@@ -78,22 +78,36 @@ flowchart LR
 | **Peec AI** | 商业 SaaS / \$95–\$495+/mo | 面向市场团队的自助 AI 搜索分析与 CDN 日志 | 零本地部署（SaaS） | 多租户云端（SOC 2），全档位提供 MCP | 按条计费清晰，支持基于用户提供事实做有限条数核查 | 自助档位事实核查上限 5–25 条；缺页面版本绑定、CI 构建合同与实验因果校验 |
 | **Ahrefs Brand Radar** | 商业 SaaS / \$199/mo 起 | 基于 5.78 亿提示词索引的 AI Share of Voice | 零本地部署（SaaS） | 专有点击流与词库托管在 Ahrefs | 公开统计口径，带 `Found in` 未引用召回页与外链关联 | 高频定制检查昂贵；月度刷新节奏；无本地 GSC 台账与主张级验证 |
 | **Screaming Frog SEO Spider** | 桌面商业软件 / \$279/年/人 | 行业标准技术 SEO 桌面爬虫 | 桌面端安装，受本机内存与 SSD 约束 | 100% 本机运行 | 抓取状态码、重定向链、Schema 与迁移对比精度极高 | 不是 CI 构建产物门禁；按人头付费；不含 GEO 多次回放、主张核验与 SRM 实验引擎 |
-| **`seo-geo-ledger`** | MIT / 免费开源 | 证据优先的本地 SEO & GEO 工程台账 | 极轻：Node 24 + TypeScript，零运行时依赖 | 100% 本地优先，隐私守卫阻断落盘到构建目录 | 把 `dist/` 合同、GSC/GenAI 台账、SRM 实验与三态 GEO 回放串在同一份可审计数据模型里 | 故意不做营销托管面板、客户提案 PDF、千万级桌面爬虫与自动产文流水线 |
+| **`seo-geo-ledger`** | MIT / 免费开源 | 证据优先的本地 SEO & GEO 工程台账 | 极轻：Node 24 + TypeScript，零运行时依赖 | 100% 本地优先，隐私守卫阻断落盘到构建目录 | 把 `dist/` 合同、GSC/GenAI 台账、SRM 实验、`Found-in` 召回与 `geo bot-logs` 串在同一份可审计数据模型里 | 故意不做营销托管面板、客户提案 PDF、千万级桌面爬虫与自动产文流水线 |
+
+### 融合的竞品能力 vs 刻意排除的边界
+
+`v1.1.0` 吸收了上述工具里经得起工程检验的三项关键能力，同时把误导性的商业外壳挡在门外：
+
+| 来源工具 | 融合进 `seo-geo-ledger` 的能力 | 刻意排除与原因 |
+|---|---|---|
+| **geo-seo-claude** | AI 爬虫 `robots.txt` 审计与可选 `llms.txt` 检查（严格限定为导航卫生校验） | **黑箱 `0–100` 总分与客户提案 PDF** —— 复合总分掩盖幻觉风险，`robots.txt` 跳过导致的误判不可接受 |
+| **Elmo** | 可由原始回答重算指标、子查询 `fanOutQueries[]` 追踪与只读 MCP 接口 | **Docker + Postgres + 采集浏览器重运行时** —— 保持零运行时依赖与 Git 本地可移植 |
+| **Peec AI** | 服务端/CDN 爬虫日志与 `robots.txt` 偏差分析（`geo bot-logs`）及事实核验 | **多租户云端 SaaS 与 5–25 条核查额度上限** —— 本地保留日志主权，无限制运行 |
+| **Ahrefs Brand Radar** | `Retrieved (Found-in)`（进入检索召回但未引用）状态与 `FoundInRate` | **专有外链/词量数据库绑定** —— 只依赖第一方静态构建、访问日志、GSC 与固定条件回放 |
+| **Unlighthouse** | 全站构建产物的模板级自动化巡检门禁 | **基础元数据检查对 Chromium 的重依赖** —— `audit-pages` 纯静态分析毫秒级进 CI |
+| **Screaming Frog** | Canonical、双向 `hreflang`、重定向链/死循环与 301 迁移 `Mapping Coverage` | **桌面端按席位授权与手工导出** —— 转为可进 CI 的静态构建与迁移 CSV 门禁 |
 
 ## 用 Seed = 20261214 合成数据跑通四个工作台
 
-为了让仓库克隆下来就能直接验证所有边界逻辑（而不依赖真实隐私账本或付费 API Key），项目内置了确定性合成数据生成器 `src/demo/synthetic-dataset.ts`（固定种子 `Seed = 20261214`），并在构建 `docs/index.html` 时把 48 个双语页面直接喂给真实的 `auditPages()` 引擎现算。
+为了让仓库克隆下来就能直接验证所有边界逻辑（而不依赖真实隐私账本或付费 API Key），项目内置了确定性合成数据生成器 `src/demo/synthetic-dataset.ts`（固定种子 `Seed = 20261214`），并在构建 `docs/index.html` 时把 48 个双语页面直接喂给真实的 `auditPages()` 引擎现算。从 `v1.1.0` 起，整个交互式看板支持顶部 `中文 / EN` 一键切换和 `?lang=zh|en` URL 参数。
 
-### Tab 1：GEO 证据状态机与爬虫策略守卫
+### Tab 1：GEO 证据状态机、`Found-in` 与爬虫日志守卫
 
-![GEO 证据状态机与审计完整性守卫看板，展示 4 项独立比率卡片、多引擎 N=3 堆叠柱图与单条 SHA-256 证据溯源面板](/images/projects/seo-geo-ledger/hero.webp)
-*Tab 1（`?tab=geo`）：36 条多引擎回放（4 个问题 × 3 个引擎 × N=3 轮），明确区分 Mention、Citation、Claim Support 与被拦截样本。*
+![GEO 证据状态机与审计完整性守卫看板，展示 5 项独立比率卡片、多引擎 N=3 堆叠柱图与单条 SHA-256 证据溯源面板](/images/projects/seo-geo-ledger/hero.webp)
+*Tab 1（`?tab=geo`）：36 条多引擎回放（4 个问题 × 3 个引擎 × N=3 轮），明确区分 Mention、Found-in（召回未引）、Citation、Claim Support 与被拦截样本，并在下方比对 13 条 CDN 访问日志。*
 
 这组合成数据里放进了几种线上最容易漏掉的边界情形：
 
-- 整体 **Mention Rate** 为 `22/30`（`73.3%`），**Citation Rate** 为 `23/30`（`76.7%`），但真正通过页面片段校验的 **Claim Support Rate** 只有 `11/30`（`36.7%`，占已引用回答的 `47.8%`），另有 `12/23`（`52.2%`）属于没提品牌或无法佐证主张的 **Ghost Citation**。
+- 在拆分 **Mention Rate**、**Found-in Rate**（子查询检索召回但未给引用链接）、**Citation Rate** 与 **Claim Support Rate** 后，一眼就能看到哪些回答虽然进入检索召回（并伴随 `fanOutQueries[]` 扩展词），却没有形成带证据支持的引用，以及哪些属于没提品牌或缺乏支持的 **Ghost Citation**。
 - `Q-002`（Webhook 签名验证）在 ChatGPT Search 出现两次 `Contradicted`（把 `v3.2` 要求的 `HMAC-SHA256` 错答成已废弃的 `HMAC-SHA1`），在 Perplexity 出现两次 `Stale`（引用的 `page_version_sha` 仍是旧版哈希，和当前文档版本不一致）。
 - `Q-004`（企业 SLA 页面）在 Perplexity 遇到 HTTP `403` WAF 拦截（`3` 条 `Blocked`），在 Claude Search 被 `robots.txt` 禁止抓取 `/enterprise/`（`3` 条 `Excluded`）。状态机把这 `6` 条锁在不可通过状态，整份报告判定为 `INCOMPLETE_OR_BLOCKED`，而不是强行给一个好看的及格分。
+- 下方 **AI 爬虫服务端 / CDN 访问日志分析** 同时抓出两类真实线上常见偏差：`GPTBot` 与 `Google-Extended` 在 `robots.txt` 中已被 `Disallow: /`，CDN 却仍返回 `200`；而原本放行的 `PerplexityBot` 却在 `/en/docs/oauth-pkce/` 与 `/en/docs/webhook-signatures/` 上被 WAF 返回了 `403` / `429`。
 
 ### Tab 2：GSC 机会台账、GenAI 隔离表与三问门禁
 
@@ -102,12 +116,12 @@ flowchart LR
 
 台账模块按本站自身排名段中位数算 CTR 基线（例如 `Pos 1-3` 中位数 `13.4%`，`Pos 4-7` 中位数 `7.7%`），从中筛出 `10` 条冲刺词（`Pos 8-20`）、`11` 条低 CTR 异常词、`8` 条内部蚕食、`15` 条衰退词、`6` 条内容缺口和 `6` 条内链遗漏。每条内容缺口在准许新建页面之前，必须过一遍"需求证据 → 已有页面覆盖度 < 80% → 负责人与过期退场规则"三问门禁：演示中给 `grpc bidirectional streaming` 补齐了负责人和 90 天退场条件后放行 `CREATE_NEW_PAGE`，而缺少退场条件的候选则被卡在 `RESEARCH_QUEUE`。同时 GenAI 聚合视图合计 `25,940` 次展示与 `907` 次点击，但 `Pos` 列强制显示为 `N/A`，不伪造 `0`。
 
-### Tab 3：双阶段页面合同与 301 迁移链检查
+### Tab 3：双阶段页面合同、`llms.txt` 导航卫生与 301 迁移链检查
 
 ![页面合同与 301 迁移审计看板，展示 48 个双语静态页面检查矩阵、路由详情面板与 14 条重定向映射校验表](/images/projects/seo-geo-ledger/contract-tab.webp)
-*Tab 3（`?tab=contract`）：真实运行 `auditPages()` 扫描 48 个生成 HTML 页与 14 条迁移规则。*
+*Tab 3（`?tab=contract`）：真实运行 `auditPages()` 扫描 48 个生成 HTML 页、可选 `llms.txt` 导航链接与 14 条迁移规则。*
 
-`48` 个页面里有 `43` 个通过、`1` 个正常排除（`noindex`）、`4` 个在构建期被精准拦下：`TITLE_OVER_BUDGET`（超 60 视觉列）、`HREFLANG_NOT_BIDIRECTIONAL`（英文页缺中文反向链接）、`EMPTY_JS_SHELL`（无 SSR 正文与 `<h1>`）以及 `NOINDEX_IN_SITEMAP`（不索引页误进 Sitemap）。右侧 301 迁移表对 14 条规则算得 `85.7%` 清洁覆盖率（`12/14`），提前揪出了 `/v1/limits -> /v2/rate-limiting -> /docs/rate-limits/` 这条两跳链和 `/v2/quotas` 的 canonical 指向冲突。
+`48` 个页面里有 `43` 个通过、`1` 个正常排除（`noindex`）、`4` 个在构建期被精准拦下：`TITLE_OVER_BUDGET`（超 60 视觉列）、`HREFLANG_NOT_BIDIRECTIONAL`（英文页缺中文反向链接）、`EMPTY_JS_SHELL`（无 SSR 正文与 `<h1>`）以及 `NOINDEX_IN_SITEMAP`（不索引页误进 Sitemap）。下方可选 **`llms.txt` 导航卫生校验器** 扫描 8 条索引链接，确认 `5` 条有效，同时精准拦下 `1` 条缺少结尾斜杠的 Canonical 不匹配、 `1` 条 `noindex` 内部调试页泄露以及 `1` 条死链（并明确标注仅作导航卫生，不作为引用保证）。右侧 301 迁移表对 14 条规则算得 `85.7%` 清洁覆盖率（`12/14`），提前揪出了 `/v1/limits -> /v2/rate-limiting -> /docs/rate-limits/` 这条两跳链和 `/v2/quotas` 的 canonical 指向冲突。
 
 ### Tab 4：冻结时间线实验、SRM 门禁与事故分诊
 
@@ -118,11 +132,11 @@ flowchart LR
 
 ## 当前进度、限制与明确不做的边界
 
-当前 `v1.0.0` 已在本地与 GitHub Actions（Node 24）跑通 `17` 项单元测试与集成测试、`tsc --noEmit` 双目标类型检查和交互式静态 Demo 构建，并打包了只读 `--mcp` stdio 服务（`geo_eval_summary`、`geo_robots_check`、`audit_pages_summary`、`ledger_opportunity_summary`、`experiment_gate_check`）。
+当前 `v1.1.0` 已在本地与 GitHub Actions（Node 24）跑通 `20` 项单元测试与集成测试、`tsc --noEmit` 双目标类型检查和中英双语交互式静态 Demo 构建，并打包了只读 `--mcp` stdio 服务（`geo_eval_summary`、`geo_robots_check`、`geo_bot_logs_analyze`、`audit_pages_summary`、`ledger_opportunity_summary`、`experiment_gate_check`）。
 
 真实的限制也写清楚：
 
-1. **没有真实线上爬虫 IP 库验证：** `geo robots` 只检验 `robots.txt` 规则策略；想确认流量究竟是不是真实的 OpenAI 或 Perplexity 节点，仍然需要拿 CDN/WAF 日志对照官方公开 IP 段。
+1. **未内置官方爬虫 IP 库自动反查：** `geo bot-logs` 会把 `robots.txt` 与 HTTP 访问日志对账，但如果日志里没有前置 CDN/ASN 验证标记，未核验 IP 的 User-Agent 依然可能被伪造，确认真实抓取仍需对照官方 IP 段或反向 DNS。
 2. **不包含消费端无头浏览器反代抓取：** BYOK 适配器走标准 API 探测；Google AI Overviews 或 ChatGPT 网页端的流式 DOM 差异仍需使用固定回放快照或合法外部采集数据源导入 `--answers`。
 3. **只读边界不可越权：** CLI 和 MCP 都刻意不提供改写文章正文、自动发布草稿或直接提交平台收录的写入动作，所有修订队列和机会报告都需要人审后改动源码。
 

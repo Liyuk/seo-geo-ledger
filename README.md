@@ -26,18 +26,19 @@ Most search and generative-answer tooling splits into disconnected layers or hid
 
 ## Core Capabilities
 
-### 1. Tri-Label GEO Evidence State Machine & Audit Integrity Guard (`src/geo/`)
-- **No composite `0–100` score.** Reports explicit numerators and denominators for `MentionRate`, `CitationRate`, `ClaimSupportRate`, `CitedSupportRate`, and `GhostCitationRate` (links emitted without brand mention or claim support).
-- Tracks every `(prompt_id, engine, run_idx, page_version_sha)` across:
+### 1. Tri-Label GEO Evidence State Machine, `Found-in` & Bot Log Analyzer (`src/geo/`)
+- **No composite `0–100` score.** Reports explicit numerators and denominators for `MentionRate`, `FoundInRate` (retrieved in search snippets/grounding without a citation URL), `CitationRate`, `ClaimSupportRate`, `CitedSupportRate`, and `GhostCitationRate` (links emitted without brand mention or claim support).
+- Records sub-query fan-outs (`fanOutQueries[]`) and tracks every `(prompt_id, engine, run_idx, page_version_sha)` across:
   - **Coverage Guard:** `Checked | Blocked | Excluded | Unknown | NotApplicable`
-  - **Presence:** `NotMentioned | Mentioned | Cited`
+  - **Presence:** `NotMentioned | Retrieved (Found-in) | Mentioned | Cited`
   - **Claim Verification:** `ClaimSupported | Contradicted | Unverified | Stale | NotApplicable`
-- **Audit Integrity Guard:** Parses RFC 9309 `robots.txt` for `Googlebot`, `Google-Extended`, `OAI-SearchBot`, `GPTBot`, `ChatGPT-User`, `PerplexityBot`, `Perplexity-User`, `Claude-SearchBot`, `ClaudeBot`, and `Claude-User`. `Blocked` (403/429/WAF), `Excluded`, and `Unknown` states can **never** be coerced into `Pass` or `0`.
+- **Audit Integrity Guard:** Parses RFC 9309 `robots.txt` for `Googlebot`, `Google-Extended`, `OAI-SearchBot`, `GPTBot`, `ChatGPT-User`, `PerplexityBot`, `Perplexity-User`, `Claude-SearchBot`, `ClaudeBot`, and `Claude-User`. `Blocked` (403/429/WAF), `Excluded`, and `Unknown` states can **never** be coerced into `Pass`, `Retrieved`, or `0`.
+- **AI Bot Server/CDN Log Analyzer (`geo bot-logs`):** Compares `robots.txt` rules against JSONL HTTP access logs for `OAI-SearchBot`, `GPTBot`, `ClaudeBot`, `PerplexityBot`, `Google-Extended`, and `Googlebot` — catching disallowed bots still receiving `200` and allowed bots blocked by WAF `403`/`429`.
 - **SHA-256 Provenance & Repeat-Run Stochasticity:** Pins `page_version_sha`, `claim_hash`, and `evidence_snapshot_sha256`; automatically marks observations `Stale` when the source page hash drifts; enforces `repeat_n >= 3` on BYOK adapters (`OpenAI`, `Perplexity`, `Anthropic`, `Gemini`, `Ollama`) and ships a deterministic offline replay runner (`--answers`).
 
-### 2. Dual-Phase Page Contract Gate & 301 Migration Auditor (`src/audit/`)
+### 2. Dual-Phase Page Contract Gate, `llms.txt` Hygiene & 301 Migration Auditor (`src/audit/`)
 - Parameterized via `--origin` (no hardcoded domains) for any static HTML build (`dist/`, `out/`, `public/`).
-- Audits single self-canonical URLs, bidirectional `hreflang` reciprocity, JSON-LD `@graph` completeness, `60`-column SEO title visual width (`CJK = 2`, `ASCII = 1`), `noindex` sitemap exclusion, SSR body extractability (flagging empty JS shells and soft 404s), intrinsic OG image byte dimensions (`WebP/PNG/JPEG/GIF/SVG`), and `robots.txt` / optional `llms.txt` link validity.
+- Audits single self-canonical URLs, bidirectional `hreflang` reciprocity, JSON-LD `@graph` completeness, `60`-column SEO title visual width (`CJK = 2`, `ASCII = 1`), `noindex` sitemap exclusion, SSR body extractability (flagging empty JS shells and soft 404s), intrinsic OG image byte dimensions (`WebP/PNG/JPEG/GIF/SVG`), `robots.txt`, and optional **`llms.txt` navigation hygiene** (verifying every linked URL exists in built `dist/`, is not `noindex`, and matches `<link rel="canonical">` — explicitly labeled as navigation hygiene, never a citation guarantee).
 - Audits 301/308 migration CSVs (`old_url, new_url, action, reason, canonical_target, owner, test_case, rollback_note`) for multi-hop chains, redirect cycles, canonical conflicts, homepage dump antipatterns, live 1-hop replay, and `Mapping Coverage`.
 
 ### 3. Append-Only Local GSC & Segregated GenAI Ledger (`src/ledger/`)
@@ -71,11 +72,11 @@ npm test
 npm run build:demo
 ```
 
-Preview the deterministic 4-tab synthetic demo locally:
+Preview the deterministic 4-tab bilingual (`?lang=en` / `?lang=zh`) synthetic demo locally:
 
 ```bash
 python3 -m http.server 8080 --directory docs
-# Open http://localhost:8080/?tab=geo | ?tab=ledger | ?tab=contract | ?tab=experiments
+# Open http://localhost:8080/?tab=geo&lang=en | ?tab=geo&lang=zh | ?tab=ledger | ?tab=contract | ?tab=experiments
 ```
 
 ---
@@ -83,7 +84,7 @@ python3 -m http.server 8080 --directory docs
 ## CLI & Read-Only MCP Usage
 
 ```bash
-# Audit static build HTML contracts + 301 migration CSV
+# Audit static build HTML contracts + optional llms.txt hygiene + 301 migration CSV
 node bin/seo-geo-ledger.mjs audit-pages --dist dist --origin https://example.com --migrations migrations.csv --json
 
 # Ingest Search Console CSV / API JSON / GenAI aggregate rows into git-ignored .seo-geo-ledger/
@@ -91,19 +92,31 @@ node bin/seo-geo-ledger.mjs ledger ingest --csv Queries.csv --date 2026-12-14
 node bin/seo-geo-ledger.mjs ledger ingest --genai-json genai-aggregate.json
 node bin/seo-geo-ledger.mjs ledger report --dist dist --origin https://example.com --out .seo-geo-ledger/weekly.md
 
-# Audit robots.txt across 10 search/training/user AI crawlers & replay GEO observations
+# Audit robots.txt, compare CDN/server bot access logs, and replay GEO observations
 node bin/seo-geo-ledger.mjs geo robots --robots dist/robots.txt --url /docs/rate-limits/
+node bin/seo-geo-ledger.mjs geo bot-logs --robots dist/robots.txt --logs access.jsonl --json
 node bin/seo-geo-ledger.mjs geo eval --answers replay.json --pages pages.json --robots dist/robots.txt --min-runs 3 --json
 
 # Check frozen experiment protocol (SRM + crawl lag + CUPED) & incident triage packet
 node bin/seo-geo-ledger.mjs exp check --spec spec.json --observations obs.json --events events.json --json
 node bin/seo-geo-ledger.mjs exp triage --packet incident.json --json
 
-# Start read-only JSON-RPC stdio MCP server
+# Start read-only JSON-RPC stdio MCP server (6 read-only tools)
 node bin/seo-geo-ledger.mjs --mcp
 ```
 
 ---
+
+## Competitor Capabilities Fused vs Intentionally Excluded
+
+| Reference Tool | Capabilities Fused in `seo-geo-ledger` (`v1.1.0`) | Intentionally Excluded (and Why) |
+|---|---|---|
+| **geo-seo-claude** | AI crawler `robots.txt` checks & optional `llms.txt` inspection (bounded as navigation hygiene) | **Composite `0–100` GEO scores & agency PDF sales funnels** — vanity scores mask contradicted claims and `robots.txt`-skipped false passes |
+| **Elmo** | Re-derivable raw answers, `fanOutQueries[]` sub-query fan-outs, read-only MCP interface | **Docker + PostgreSQL + browser scraper runtime** — keeps the repo zero-runtime-dep and git-native |
+| **Peec AI** | Server/CDN AI bot log vs `robots.txt` analyzer (`geo bot-logs`) & explicit claim verification | **Hosted multi-tenant SaaS & 5–25 prompt fact-check caps** — engineers keep full log ownership locally |
+| **Ahrefs Brand Radar** | `Retrieved (Found-in)` (retrieved-but-uncited) state & `FoundInRate` alongside `MentionRate`/`CitationRate` | **Proprietary backlink/search-volume index lock-in** — focuses on verifiable first-party builds, GSC exports, and replay provenance |
+| **Unlighthouse** | Automated whole-build template sweeps across every built route | **Headless Chromium requirement for HTML contract gates** — deterministic static checks run in milliseconds in CI |
+| **Screaming Frog** | Canonical, bidirectional `hreflang`, redirect chain/cycle & 301 migration `Mapping Coverage` checks | **Per-seat desktop GUI licenses & manual crawl exports** — designed as an automated pre-deploy CI & migration CSV gate |
 
 ## Who Should NOT Use This
 

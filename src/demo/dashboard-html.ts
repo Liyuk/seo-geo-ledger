@@ -20,6 +20,8 @@ export const DASHBOARD_CSS = `
   --fail-bg: #fee2e2;
   --info: #0369a1;
   --info-bg: #e0f2fe;
+  --retrieved: #6d28d9;
+  --retrieved-bg: #ede9fe;
   --blocked: #475569;
   --blocked-bg: #e2e8f0;
   --shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
@@ -47,6 +49,8 @@ html[data-theme="dark"] {
   --fail-bg: rgba(248, 113, 113, 0.16);
   --info: #38bdf8;
   --info-bg: rgba(56, 189, 248, 0.15);
+  --retrieved: #c4b5fd;
+  --retrieved-bg: rgba(139, 92, 246, 0.18);
   --blocked: #cbd5e1;
   --blocked-bg: #334155;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
@@ -204,6 +208,10 @@ html, body {
   margin-bottom: 18px;
 }
 
+.kpi-grid.kpi-grid-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 .kpi-card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -291,7 +299,7 @@ html, body {
   font-family: var(--sans);
 }
 
-.filters input { min-width: 210px; }
+.filters input { min-width: 250px; }
 
 .badge {
   display: inline-flex;
@@ -308,7 +316,25 @@ html, body {
 .b-warn { background: var(--warn-bg); color: var(--warn); }
 .b-fail { background: var(--fail-bg); color: var(--fail); }
 .b-info { background: var(--info-bg); color: var(--info); }
+.b-retrieved { background: var(--retrieved-bg); color: var(--retrieved); }
 .b-blocked { background: var(--blocked-bg); color: var(--blocked); }
+
+.fanout-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.fanout-chip {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-family: var(--mono);
+  background: var(--surface-alt);
+  color: var(--ink-muted);
+  border: 1px solid var(--border);
+}
 
 .table-wrap {
   width: 100%;
@@ -402,14 +428,14 @@ tr.selected td { background: var(--accent-soft); }
   overflow: hidden;
 }
 
-@media (max-width: 1080px) {
-  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1160px) {
+  .kpi-grid, .kpi-grid.kpi-grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .split-2 { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 680px) {
   .shell { padding: 14px 12px 32px; }
-  .kpi-grid { grid-template-columns: 1fr; }
+  .kpi-grid, .kpi-grid.kpi-grid-5 { grid-template-columns: 1fr; }
   .inspector-kv { grid-template-columns: 1fr; }
 }
 `;
@@ -426,6 +452,7 @@ export function buildDashboardHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>seo-geo-ledger — Evidence-First SEO &amp; GEO Engineering Dashboard</title>
   <meta name="description" content="Synthetic verifiable demo dashboard for seo-geo-ledger: Tri-Label GEO Evidence State Machine, GSC & GenAI Ledger, Dual-Phase Page Contract, and Frozen-Timeline SRM Experiments.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230f766e'/%3E%3Ctext x='8' y='12' font-size='10' font-family='monospace' text-anchor='middle' fill='white'%3ES%3C/text%3E%3C/svg%3E">
   <style>${DASHBOARD_CSS}</style>
 </head>
 <body>

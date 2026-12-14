@@ -7,13 +7,14 @@ import {
   freezeExperimentSpec,
   buildIncidentTriagePacket,
 } from '../experiments/index.ts';
-import { evaluateGeoLedger } from '../geo/index.ts';
+import { analyzeBotLogs, evaluateGeoLedger } from '../geo/index.ts';
 import {
   buildLedgerReport,
   type CandidateGovernanceSpec,
 } from '../ledger/index.ts';
 import { sha256Hex } from '../shared/hash.ts';
 import type {
+  BotAccessLogRow,
   ContaminationEvent,
   DemoDatasetBundle,
   ExperimentDailyPoint,
@@ -330,6 +331,24 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
       '',
     ].join('\n');
     await writeFile(path.join(tempDir, 'robots.txt'), robotsTxt);
+
+    const llmsTxt = [
+      '# Acme Cloud Documentation (Optional Navigation Index)',
+      '',
+      '## Core Guides',
+      `- [API Rate Limits](${origin}/en/docs/rate-limits/)`,
+      `- [Webhook Signatures](${origin}/en/docs/webhook-signatures/)`,
+      `- [OAuth 2.1 PKCE](${origin}/en/docs/oauth-pkce/)`,
+      `- [API 限流指南](/docs/rate-limits/)`,
+      `- [Webhook 签名校验](/docs/webhook-signatures/)`,
+      '',
+      '## Hygiene Cases Caught by Validator',
+      `- [Retry Backoff (missing trailing slash)](${origin}/en/docs/retry-backoff)`,
+      `- [Internal Search Debug (noindex)](${origin}/docs/internal-search/)`,
+      `- [Retired Legacy FAQ (dead link)](${origin}/en/docs/v1-legacy-faq/)`,
+      '',
+    ].join('\n');
+    await writeFile(path.join(tempDir, 'llms.txt'), llmsTxt);
 
     contractReport = await auditPages({
       distDir: tempDir,
@@ -669,6 +688,10 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
   const geoInputs: GeoObservationInput[] = [];
 
   // Prompt 1: /en/docs/rate-limits/ (9 runs)
+  const q1FanOut = [
+    'acme cloud http 429 retry-after header',
+    'acme sliding token bucket 60s reset',
+  ];
   for (const eng of engines) {
     for (let runIdx = 1; runIdx <= 3; runIdx += 1) {
       const supported =
@@ -676,9 +699,10 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
         (eng.name === 'ChatGPT Search' && runIdx <= 2) ||
         (eng.name === 'Claude Search' && runIdx === 1);
       const isGhost = eng.name === 'Claude Search' && runIdx === 2;
-      const isMentionOnly =
+      const isFoundInUncited =
         (eng.name === 'ChatGPT Search' && runIdx === 3) ||
         (eng.name === 'Claude Search' && runIdx === 3);
+      const isPureRetrieved = eng.name === 'Claude Search' && runIdx === 3;
 
       geoInputs.push({
         prompt_id: 'Q-001',
@@ -692,8 +716,11 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
         run_at: `2026-12-12T10:0${runIdx}:00Z`,
         target_url: '/en/docs/rate-limits/',
         page_version_sha: shaRateCurrent,
-        brand_mentioned: !isGhost,
-        citation_url: isMentionOnly ? null : `${origin}/en/docs/rate-limits/`,
+        brand_mentioned: !isGhost && !isPureRetrieved,
+        citation_url: isFoundInUncited ? null : `${origin}/en/docs/rate-limits/`,
+        fan_out_queries: q1FanOut,
+        retrieved_urls: [`${origin}/en/docs/rate-limits/`],
+        found_in_grounding: true,
         expected_claim: 'Inspect Retry-After header and respect 60s token-bucket window.',
         source_span: supported
           ? 'read the Retry-After header in seconds and respect the 60-second sliding token-bucket reset window'
@@ -702,7 +729,9 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
           ? 'Acme Cloud returns HTTP 429 with a Retry-After header aligned to its 60-second sliding token-bucket reset window.'
           : isGhost
             ? 'Read the Retry-After header and back off exponentially.'
-            : 'Acme Cloud enforces rate limits with standard HTTP 429 responses.',
+            : isPureRetrieved
+              ? 'Standard API gateways enforce token-bucket windows and return Retry-After headers on 429 responses.'
+              : 'Acme Cloud enforces rate limits with standard HTTP 429 responses.',
         claim_verdict: supported ? 'ClaimSupported' : 'Unverified',
         mode: 'offline-replay',
       });
@@ -710,6 +739,10 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
   }
 
   // Prompt 2: /en/docs/webhook-signatures/ (9 runs: Contradicted SHA-1 hallucination + Stale page SHA!)
+  const q2FanOut = [
+    'acme cloud webhook hmac sha256 header',
+    'x-acme-signature 300s replay window v3.2',
+  ];
   for (const eng of engines) {
     for (let runIdx = 1; runIdx <= 3; runIdx += 1) {
       const isContradicted = eng.name === 'ChatGPT Search' && runIdx <= 2;
@@ -718,7 +751,7 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
         (eng.name === 'ChatGPT Search' && runIdx === 3) ||
         (eng.name === 'Perplexity' && runIdx === 1) ||
         (eng.name === 'Claude Search' && runIdx <= 2);
-      const isNotMentioned = eng.name === 'Claude Search' && runIdx === 3;
+      const isFoundInOnly = eng.name === 'Claude Search' && runIdx === 3;
 
       geoInputs.push({
         prompt_id: 'Q-002',
@@ -732,8 +765,11 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
         run_at: `2026-12-12T11:0${runIdx}:00Z`,
         target_url: '/en/docs/webhook-signatures/',
         page_version_sha: isStale ? shaWebhookOld : shaWebhookCurrent,
-        brand_mentioned: !isNotMentioned,
-        citation_url: isNotMentioned ? null : `${origin}/en/docs/webhook-signatures/`,
+        brand_mentioned: !isFoundInOnly,
+        citation_url: isFoundInOnly ? null : `${origin}/en/docs/webhook-signatures/`,
+        fan_out_queries: q2FanOut,
+        retrieved_urls: [`${origin}/en/docs/webhook-signatures/`],
+        found_in_grounding: true,
         expected_claim: 'v3.2+ requires HMAC-SHA256 with 300s timestamp window; SHA-1 is deprecated.',
         source_span: isSupported
           ? 'verify X-Acme-Signature using HMAC-SHA256 over timestamp.payload and reject deltas older than 300 seconds'
@@ -744,8 +780,8 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
           ? 'Acme Cloud webhooks compute X-Acme-Signature using HMAC-SHA1 over the raw JSON body.'
           : isStale
             ? 'Acme Cloud v2.9 docs reference HMAC-SHA1 signatures (captured prior to v3.2 update).'
-            : isNotMentioned
-              ? 'Most webhook providers sign payloads with HMAC headers.'
+            : isFoundInOnly
+              ? 'Most webhook providers sign payloads with HMAC-SHA256 headers and short replay windows.'
               : 'Verify X-Acme-Signature with HMAC-SHA256 over timestamp.payload within 300 seconds.',
         claim_verdict: isContradicted
           ? 'Contradicted'
@@ -758,16 +794,19 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
     }
   }
 
-  // Prompt 3: /en/docs/oauth-pkce/ (9 runs: GhostCited + Unverified + Mentioned)
+  // Prompt 3: /en/docs/oauth-pkce/ (9 runs: GhostCited + Retrieved Found-in + NotMentioned)
+  const q3FanOut = [
+    'acme cloud oauth 2.1 pkce s256',
+    'acme plain code_challenge invalid_request',
+  ];
   for (const eng of engines) {
     for (let runIdx = 1; runIdx <= 3; runIdx += 1) {
       const isSupported = eng.name === 'Claude Search' && runIdx === 1;
       const isGhost =
         (eng.name === 'ChatGPT Search' && runIdx <= 2) ||
         (eng.name === 'Perplexity' && runIdx === 2);
-      const isNotMentioned =
-        (eng.name === 'Perplexity' && runIdx === 3) ||
-        (eng.name === 'Claude Search' && runIdx === 3);
+      const isFoundIn = eng.name === 'Perplexity' && runIdx === 3;
+      const isNotMentioned = eng.name === 'Claude Search' && runIdx === 3;
 
       geoInputs.push({
         prompt_id: 'Q-003',
@@ -781,12 +820,16 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
         run_at: `2026-12-12T12:0${runIdx}:00Z`,
         target_url: '/en/docs/oauth-pkce/',
         page_version_sha: shaOauthCurrent,
-        brand_mentioned: !isGhost && !isNotMentioned,
-        citation_url: isNotMentioned
-          ? null
-          : isGhost
-            ? `${origin}/`
-            : `${origin}/en/docs/oauth-pkce/`,
+        brand_mentioned: !isGhost && !isNotMentioned && !isFoundIn,
+        citation_url:
+          isNotMentioned || isFoundIn
+            ? null
+            : isGhost
+              ? `${origin}/`
+              : `${origin}/en/docs/oauth-pkce/`,
+        fan_out_queries: q3FanOut,
+        retrieved_urls: isNotMentioned ? [] : [`${origin}/en/docs/oauth-pkce/`],
+        found_in_grounding: !isNotMentioned,
         expected_claim: 'Public clients require S256 code_challenge; plain fails with invalid_request.',
         source_span: isSupported
           ? 'Public clients must use S256 code_challenge; plain method fails with invalid_request'
@@ -795,20 +838,27 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
           ? 'Acme Cloud requires S256 code_challenge for public clients; plain returns invalid_request.'
           : isGhost
             ? 'Standard OAuth 2.1 requires S256 rather than plain challenges.'
-            : isNotMentioned
-              ? 'Use S256 whenever possible for public SPAs.'
-              : 'Acme Cloud supports OAuth 2.1 PKCE flows (citation omitted specific error details).',
+            : isFoundIn
+              ? 'OAuth 2.1 public clients should enforce S256 challenges instead of plain.'
+              : isNotMentioned
+                ? 'Use S256 whenever possible for public SPAs.'
+                : 'Acme Cloud supports OAuth 2.1 PKCE flows (citation omitted specific error details).',
         claim_verdict: isSupported ? 'ClaimSupported' : 'Unverified',
         mode: 'offline-replay',
       });
     }
   }
 
-  // Prompt 4: /enterprise/sla-pricing/ (9 runs: 3 Claude Excluded by robots.txt, 3 Perplexity Blocked HTTP 403 WAF, 3 ChatGPT Mentioned/Unverified)
+  // Prompt 4: /enterprise/sla-pricing/ (9 runs: 3 Claude Excluded by robots.txt, 3 Perplexity Blocked HTTP 403 WAF, 3 ChatGPT Mentioned/Retrieved)
+  const q4FanOut = [
+    'acme cloud enterprise dedicated vpc sla',
+    'acme 99.99 uptime p1 incident response',
+  ];
   for (const eng of engines) {
     for (let runIdx = 1; runIdx <= 3; runIdx += 1) {
       const isWafBlocked = eng.name === 'Perplexity';
       const isChatGptChecked = eng.name === 'ChatGPT Search';
+      const isChatGptRetrieved = isChatGptChecked && runIdx === 3;
       geoInputs.push({
         prompt_id: 'Q-004',
         prompt_text: 'What uptime SLA does Acme Cloud Enterprise Dedicated VPC offer?',
@@ -823,13 +873,18 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
         page_version_sha: shaPricingCurrent,
         brand_mentioned: isChatGptChecked && runIdx <= 2,
         citation_url: isChatGptChecked && runIdx === 1 ? `${origin}/enterprise/sla-pricing/` : null,
+        fan_out_queries: q4FanOut,
+        retrieved_urls: isChatGptChecked ? [`${origin}/enterprise/sla-pricing/`] : [],
+        found_in_grounding: isChatGptRetrieved,
         expected_claim: 'Dedicated VPC includes 99.99% contractual SLA and 15-minute P1 response.',
         source_span: null,
         answer_excerpt: isWafBlocked
           ? ''
-          : isChatGptChecked
-            ? 'Acme Cloud offers enterprise dedicated deployments with custom SLAs.'
-            : '',
+          : isChatGptRetrieved
+            ? 'Enterprise dedicated VPC tiers typically include 99.99% uptime commitments.'
+            : isChatGptChecked
+              ? 'Acme Cloud offers enterprise dedicated deployments with custom SLAs.'
+              : '',
         claim_verdict: 'Unverified',
         http_status: isWafBlocked ? 403 : 200,
         blocked_reason: isWafBlocked ? 'HTTP 403 Cloudflare WAF challenge on /enterprise/sla-pricing/' : undefined,
@@ -843,6 +898,26 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
     robotsTxt: geoRobotsTxt,
     minRepeats: 3,
     robotsAuditPaths: ['/en/docs/rate-limits/', '/enterprise/sla-pricing/'],
+  });
+
+  // Deterministic synthetic CDN/server access log sample for AI Bot Log Analyzer
+  const syntheticBotLogs: BotAccessLogRow[] = [
+    { timestamp: '2026-12-14T02:11:04Z', userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', path: '/en/docs/rate-limits/', status: 200, ip: '66.249.66.12', asn: 'AS15169', ipVerified: true },
+    { timestamp: '2026-12-14T02:14:19Z', userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', path: '/en/docs/webhook-signatures/', status: 200, ip: '66.249.66.12', asn: 'AS15169', ipVerified: true },
+    { timestamp: '2026-12-14T02:22:31Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)', path: '/en/docs/rate-limits/', status: 200, ip: '23.98.142.180', asn: 'AS8075', ipVerified: true },
+    { timestamp: '2026-12-14T02:24:05Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)', path: '/enterprise/sla-pricing/', status: 200, ip: '23.98.142.180', asn: 'AS8075', ipVerified: true },
+    { timestamp: '2026-12-14T02:30:44Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; GPTBot/1.2; +https://openai.com/gptbot)', path: '/en/docs/rate-limits/', status: 200, ip: '52.230.152.14', asn: 'AS8075', ipVerified: false },
+    { timestamp: '2026-12-14T02:32:10Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; GPTBot/1.2; +https://openai.com/gptbot)', path: '/en/docs/oauth-pkce/', status: 403, ip: '52.230.152.14', asn: 'AS8075', ipVerified: false },
+    { timestamp: '2026-12-14T02:41:02Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)', path: '/en/docs/rate-limits/', status: 200, ip: '44.208.221.9', asn: 'AS14618', ipVerified: true },
+    { timestamp: '2026-12-14T02:44:50Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)', path: '/en/docs/oauth-pkce/', status: 403, ip: '44.208.221.9', asn: 'AS14618', ipVerified: true },
+    { timestamp: '2026-12-14T02:47:18Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)', path: '/en/docs/webhook-signatures/', status: 429, ip: '44.208.221.9', asn: 'AS14618', ipVerified: true },
+    { timestamp: '2026-12-14T02:51:12Z', userAgent: 'Mozilla/5.0 (compatible; Google-Extended)', path: '/en/docs/webhook-signatures/', status: 200, ip: '66.249.66.40', asn: 'AS15169', ipVerified: true },
+    { timestamp: '2026-12-14T02:56:03Z', userAgent: 'Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)', path: '/en/docs/rate-limits/', status: 403, ip: '160.79.104.22', asn: 'AS399358', ipVerified: true },
+    { timestamp: '2026-12-14T03:02:19Z', userAgent: 'Mozilla/5.0 (compatible; Claude-SearchBot/1.0; +https://anthropic.com)', path: '/en/docs/rate-limits/', status: 200, ip: '160.79.104.25', asn: 'AS399358', ipVerified: true },
+    { timestamp: '2026-12-14T03:04:11Z', userAgent: 'Mozilla/5.0 (compatible; Claude-SearchBot/1.0; +https://anthropic.com)', path: '/enterprise/sla-pricing/', status: 403, ip: '160.79.104.25', asn: 'AS399358', ipVerified: true },
+  ];
+  const botLogReport = analyzeBotLogs(geoRobotsTxt, syntheticBotLogs, {
+    analyzedAt: '2026-12-14T08:00:00Z',
   });
 
   // -------------------------------------------------------------------------
@@ -1112,6 +1187,7 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
     generatedAt: '2026-12-14T08:00:00Z',
     domain: origin,
     geoReport,
+    botLogReport,
     ledgerReport,
     contractReport,
     migrationReport,

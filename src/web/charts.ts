@@ -4,6 +4,7 @@ import type {
   GeoEvaluationReport,
   LedgerWeeklyStat,
 } from '../shared/types.ts';
+import { getDict, type UiLang } from './i18n.ts';
 
 function esc(str: string): string {
   return str
@@ -13,16 +14,18 @@ function esc(str: string): string {
     .replace(/"/gu, '&quot;');
 }
 
-export function renderGeoEngineChart(report: GeoEvaluationReport): string {
+export function renderGeoEngineChart(report: GeoEvaluationReport, lang: UiLang = 'en'): string {
+  const t = getDict(lang).charts;
   const engines = [...new Set(report.observations.map((o) => o.engine))];
   const categories = [
-    { key: 'ClaimSupported', label: 'Supported', color: '#15803d' },
-    { key: 'Mentioned', label: 'Mentioned/Unverified', color: '#0284c7' },
-    { key: 'GhostCited', label: 'Ghost Cited', color: '#d97706' },
-    { key: 'Stale', label: 'Stale SHA', color: '#ea580c' },
-    { key: 'Contradicted', label: 'Contradicted', color: '#dc2626' },
-    { key: 'Blocked', label: 'Blocked/Excluded', color: '#64748b' },
-    { key: 'Unknown', label: 'NotMentioned', color: '#cbd5e1' },
+    { key: 'ClaimSupported', label: t.geoLegend.Supported, color: '#15803d' },
+    { key: 'Retrieved', label: t.geoLegend.Retrieved, color: '#7c3aed' },
+    { key: 'Mentioned', label: t.geoLegend.Mentioned, color: '#0284c7' },
+    { key: 'GhostCited', label: t.geoLegend.GhostCited, color: '#d97706' },
+    { key: 'Stale', label: t.geoLegend.Stale, color: '#ea580c' },
+    { key: 'Contradicted', label: t.geoLegend.Contradicted, color: '#dc2626' },
+    { key: 'Blocked', label: t.geoLegend.Blocked, color: '#64748b' },
+    { key: 'Unknown', label: t.geoLegend.Unknown, color: '#cbd5e1' },
   ] as const;
 
   const rowH = 38;
@@ -30,7 +33,7 @@ export function renderGeoEngineChart(report: GeoEvaluationReport): string {
   const padR = 24;
   const width = 760;
   const chartW = width - padL - padR;
-  const height = 34 + engines.length * rowH + 36;
+  const height = 34 + engines.length * rowH + 38;
 
   const bars = engines
     .map((engine, idx) => {
@@ -53,7 +56,7 @@ export function renderGeoEngineChart(report: GeoEvaluationReport): string {
           }).length;
           if (!count) return '';
           const w = (count / total) * chartW;
-          const rect = `<rect x="${cursor.toFixed(1)}" y="${y}" width="${Math.max(2, w - 1).toFixed(1)}" height="22" rx="3" fill="${cat.color}"><title>${esc(engine)} · ${cat.label}: ${count}/${total}</title></rect>`;
+          const rect = `<rect x="${cursor.toFixed(1)}" y="${y}" width="${Math.max(2, w - 1).toFixed(1)}" height="22" rx="3" fill="${cat.color}"><title>${esc(engine)} · ${esc(cat.label)}: ${count}/${total}</title></rect>`;
           const text =
             w >= 26
               ? `<text x="${(cursor + w / 2).toFixed(1)}" y="${y + 15}" text-anchor="middle" font-size="11" font-weight="700" fill="${cat.key === 'Unknown' ? '#0f172a' : '#ffffff'}">${count}</text>`
@@ -75,10 +78,11 @@ export function renderGeoEngineChart(report: GeoEvaluationReport): string {
     })
     .join('');
 
-  return `<svg viewBox="0 0 ${width} ${height + 12}" width="100%" role="img" aria-label="GEO observations breakdown by engine and evidence state">${bars}${legend}</svg>`;
+  return `<svg viewBox="0 0 ${width} ${height + 12}" width="100%" role="img" aria-label="${esc(t.geoAria)}">${bars}${legend}</svg>`;
 }
 
-export function renderCtrBaselineChart(baselines: BucketBaseline[]): string {
+export function renderCtrBaselineChart(baselines: BucketBaseline[], lang: UiLang = 'en'): string {
+  const t = getDict(lang).charts;
   const width = 620;
   const height = 188;
   const padL = 46;
@@ -100,7 +104,7 @@ export function renderCtrBaselineChart(baselines: BucketBaseline[]): string {
       const pctLabel = `${(b.medianCtr * 100).toFixed(1)}%`;
       return `
         <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2, bh).toFixed(1)}" rx="4" fill="#0f766e" opacity="0.88">
-          <title>${esc(b.bucketLabel)}: median ${pctLabel} (${b.sampleCount} queries)</title>
+          <title>${esc(t.ctrTooltip(b.bucketLabel, pctLabel, b.sampleCount))}</title>
         </rect>
         <line x1="${x.toFixed(1)}" y1="${halfY.toFixed(1)}" x2="${(x + bw).toFixed(1)}" y2="${halfY.toFixed(1)}" stroke="#dc2626" stroke-width="2" stroke-dasharray="3 2"/>
         <text x="${(x + bw / 2).toFixed(1)}" y="${Math.max(12, y - 5).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="currentColor">${pctLabel}</text>
@@ -109,14 +113,15 @@ export function renderCtrBaselineChart(baselines: BucketBaseline[]): string {
     })
     .join('');
 
-  return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="Site-calibrated median CTR by rank bucket with low-CTR half-median cutoff">
+  return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="${esc(t.ctrAria)}">
     <line x1="${padL}" y1="${padT + h}" x2="${width - padR}" y2="${padT + h}" stroke="currentColor" stroke-opacity="0.25"/>
     ${items}
-    <text x="${padL}" y="12" font-size="10.5" fill="currentColor" opacity="0.75">Teal bar = site median CTR · Red dashed line = Low-CTR cutoff (&lt; 0.5× bucket median)</text>
+    <text x="${padL}" y="12" font-size="10.5" fill="currentColor" opacity="0.75">${esc(t.ctrLegend)}</text>
   </svg>`;
 }
 
-export function renderSparkline(weekly: LedgerWeeklyStat[]): string {
+export function renderSparkline(weekly: LedgerWeeklyStat[], lang: UiLang = 'en'): string {
+  const t = getDict(lang).charts;
   const width = 340;
   const height = 84;
   const pad = 12;
@@ -132,14 +137,15 @@ export function renderSparkline(weekly: LedgerWeeklyStat[]): string {
     .join(' ');
   const last = weekly[weekly.length - 1]!;
   const first = weekly[0]!;
-  return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="12-week impressions trajectory">
+  return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="${esc(t.sparkAria)}">
     <polyline fill="none" stroke="#0f766e" stroke-width="2.2" points="${pts}"/>
     <text x="${pad}" y="${height - 1}" font-size="10" fill="currentColor" opacity="0.7">${esc(first.week)}</text>
     <text x="${width - pad}" y="${height - 1}" text-anchor="end" font-size="10" fill="currentColor" opacity="0.7">${esc(last.week)}</text>
   </svg>`;
 }
 
-export function renderExperimentTimelineChart(exp: ExperimentCheckResult): string {
+export function renderExperimentTimelineChart(exp: ExperimentCheckResult, lang: UiLang = 'en'): string {
+  const t = getDict(lang).charts;
   const series = exp.dailySeries;
   const width = 760;
   const height = 248;
@@ -181,19 +187,20 @@ export function renderExperimentTimelineChart(exp: ExperimentCheckResult): strin
       const isTrap = d.eventMarker === 'hotspot_spike';
       const stroke = isTrap ? '#dc2626' : '#0369a1';
       const labelY = staggerLevel === 0 ? padT - 20 : padT - 6;
+      const markerLabel = t.expMarkers[d.eventMarker] ?? d.eventMarker;
       return `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + h}" stroke="${stroke}" stroke-dasharray="3 3" stroke-width="1.4"/>
-        <text x="${x.toFixed(1)}" y="${labelY}" text-anchor="${i === 0 ? 'start' : i === series.length - 1 ? 'end' : 'middle'}" font-size="10.5" font-weight="700" fill="${stroke}">${esc(d.eventMarker)}</text>`;
+        <text x="${x.toFixed(1)}" y="${labelY}" text-anchor="${i === 0 ? 'start' : i === series.length - 1 ? 'end' : 'middle'}" font-size="10.5" font-weight="700" fill="${stroke}">${esc(markerLabel)}</text>`;
     })
     .join('');
 
-  return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="Frozen experiment staggered timeline comparing treatment, control, and indexed share">
+  return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="${esc(t.expAria)}">
     <polygon points="${idxArea}" fill="#0284c7" opacity="0.11"/>
     <line x1="${padL}" y1="${padT + h}" x2="${width - padR}" y2="${padT + h}" stroke="currentColor" stroke-opacity="0.25"/>
     ${markers}
     <polyline fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="5 3" points="${cPts}"/>
     <polyline fill="none" stroke="${exp.upliftBlocked ? '#dc2626' : '#15803d'}" stroke-width="2.6" points="${tPts}"/>
-    <text x="${padL}" y="${padT + h + 16}" font-size="10.5" fill="currentColor" opacity="0.75">Day 1 (${esc(series[0]!.date)})</text>
-    <text x="${width - padR}" y="${padT + h + 16}" text-anchor="end" font-size="10.5" fill="currentColor" opacity="0.75">Day ${series.length} (${esc(series[series.length - 1]!.date)})</text>
-    <text x="${padL}" y="${height - 6}" font-size="10.5" font-weight="600" fill="${exp.upliftBlocked ? '#dc2626' : '#15803d'}">Solid = Treatment · Dashed = Control · Shaded Area = Indexed Page Share %</text>
+    <text x="${padL}" y="${padT + h + 16}" font-size="10.5" fill="currentColor" opacity="0.75">${esc(t.expDay(1, series[0]!.date))}</text>
+    <text x="${width - padR}" y="${padT + h + 16}" text-anchor="end" font-size="10.5" fill="currentColor" opacity="0.75">${esc(t.expDay(series.length, series[series.length - 1]!.date))}</text>
+    <text x="${padL}" y="${height - 6}" font-size="10.5" font-weight="600" fill="${exp.upliftBlocked ? '#dc2626' : '#15803d'}">${esc(exp.upliftBlocked ? t.expLegendBlocked : t.expLegendClean)}</text>
   </svg>`;
 }

@@ -76,6 +76,20 @@ function classifyCoverage(
   return { coverageState: 'Checked', blockedReason: null };
 }
 
+function matchesTargetUrl(candidate: string, targetUrl: string): boolean {
+  if (!candidate) return false;
+  if (candidate === targetUrl) return true;
+  const normTarget = targetUrl.endsWith('/') ? targetUrl : `${targetUrl}/`;
+  try {
+    const parsed = new URL(candidate);
+    const normCandidate = parsed.pathname.endsWith('/') ? parsed.pathname : `${parsed.pathname}/`;
+    return normCandidate === normTarget || candidate.endsWith(targetUrl);
+  } catch {
+    const normCandidate = candidate.endsWith('/') ? candidate : `${candidate}/`;
+    return normCandidate === normTarget;
+  }
+}
+
 function verifySpanExists(page: GeoSourcePageRecord | undefined, sourceSpan: string | null | undefined): boolean {
   if (!page || !sourceSpan) return false;
   const target = normalizeSpan(sourceSpan);
@@ -93,16 +107,29 @@ export function evaluateGeoObservation(
   const currentVersionSha = currentPage?.versionSha ?? null;
   const citationUrl = input.citation_url ? input.citation_url.trim() : null;
   const sourceSpan = input.source_span ? input.source_span.trim() : null;
+  const fanOutQueries = [
+    ...new Set(
+      (input.fan_out_queries ?? input.fanOutQueries ?? [])
+        .map((q) => q.trim())
+        .filter(Boolean),
+    ),
+  ];
+  const retrievedUrls = [
+    ...new Set((input.retrieved_urls ?? []).map((u) => u.trim()).filter(Boolean)),
+  ];
   const evidenceId =
     input.evidence_id ??
     `ev-${sha256Hex(`${input.prompt_id}|${input.engine}|${input.run_idx}|${input.page_version_sha}`).slice(0, 10)}`;
 
   const claimHash = sha256Hex(`${input.expected_claim}|${sourceSpan ?? ''}`);
+  const retrievedMatch =
+    Boolean(input.found_in_grounding) ||
+    retrievedUrls.some((u) => matchesTargetUrl(u, input.target_url));
   const evidenceSnapshotSha256 = sha256Hex(
-    `${input.answer_excerpt}|${citationUrl ?? ''}|${input.page_version_sha}|${blockedReason ?? ''}`,
+    `${input.answer_excerpt}|${citationUrl ?? ''}|${input.page_version_sha}|${blockedReason ?? ''}|${fanOutQueries.join(',')}|${String(retrievedMatch)}`,
   );
 
-  // Audit Integrity Guard: Blocked, Excluded, or Unknown NEVER coerces into Pass or ClaimSupported!
+  // Audit Integrity Guard: Blocked, Excluded, or Unknown NEVER coerces into Pass, Retrieved, or ClaimSupported!
   if (coverageState !== 'Checked') {
     return {
       prompt_id: input.prompt_id,
@@ -124,6 +151,10 @@ export function evaluateGeoObservation(
       lifecycleState: coverageState === 'Unknown' ? 'Unknown' : 'Blocked',
       brandMentioned: false,
       citation_url: null,
+      fanOutQueries,
+      retrievedUrls: [],
+      foundInGrounding: false,
+      foundInUncited: false,
       evidence_id: evidenceId,
       expected_claim: input.expected_claim,
       source_span: null,
@@ -136,11 +167,16 @@ export function evaluateGeoObservation(
     };
   }
 
+  const foundInUncited = !citationUrl && retrievedMatch;
+  const foundInGrounding = retrievedMatch || Boolean(citationUrl);
+
   const presence: PresenceState = citationUrl
     ? 'Cited'
-    : input.brand_mentioned
-      ? 'Mentioned'
-      : 'NotMentioned';
+    : foundInUncited
+      ? 'Retrieved'
+      : input.brand_mentioned
+        ? 'Mentioned'
+        : 'NotMentioned';
 
   const versionMismatch =
     Boolean(currentVersionSha) && currentVersionSha !== input.page_version_sha;
@@ -148,7 +184,7 @@ export function evaluateGeoObservation(
   let claimSupport: ClaimSupportState;
   let errorType: GeoErrorType = input.error_type ?? 'none';
 
-  if (presence === 'NotMentioned') {
+  if (presence === 'NotMentioned' || (presence === 'Retrieved' && !input.brand_mentioned)) {
     claimSupport = 'NotApplicable';
   } else if (versionMismatch) {
     claimSupport = 'Stale';
@@ -183,6 +219,8 @@ export function evaluateGeoObservation(
     lifecycleState = 'Stale';
   } else if (ghostCitation) {
     lifecycleState = 'GhostCited';
+  } else if (presence === 'Retrieved') {
+    lifecycleState = 'Retrieved';
   } else if (presence === 'Cited') {
     lifecycleState = 'Unverified';
   } else {
@@ -209,6 +247,10 @@ export function evaluateGeoObservation(
     lifecycleState,
     brandMentioned: input.brand_mentioned,
     citation_url: citationUrl,
+    fanOutQueries,
+    retrievedUrls,
+    foundInGrounding,
+    foundInUncited,
     evidence_id: evidenceId,
     expected_claim: input.expected_claim,
     source_span: sourceSpan,
@@ -239,6 +281,7 @@ export function evaluateGeoLedger(
   const unknownRuns = observations.filter((o) => o.coverageState === 'Unknown').length;
 
   const mentionRuns = checkedObs.filter((o) => o.brandMentioned).length;
+  const foundInRuns = checkedObs.filter((o) => o.foundInUncited).length;
   const citedObs = checkedObs.filter((o) => o.presence === 'Cited');
   const supportedRuns = checkedObs.filter((o) => o.claimSupport === 'ClaimSupported').length;
   const ghostRuns = citedObs.filter((o) => o.ghostCitation).length;
@@ -258,6 +301,7 @@ export function evaluateGeoLedger(
     const cChecked = sorted.filter((o) => o.coverageState === 'Checked');
     const repeatN = sorted.length;
     const cMentions = cChecked.filter((o) => o.brandMentioned).length;
+    const cFoundIn = cChecked.filter((o) => o.foundInUncited).length;
     const cCited = cChecked.filter((o) => o.presence === 'Cited').length;
     const cSupported = cChecked.filter((o) => o.claimSupport === 'ClaimSupported').length;
     const cContradicted = cChecked.filter((o) => o.claimSupport === 'Contradicted').length;
@@ -265,11 +309,12 @@ export function evaluateGeoLedger(
     const cUnverified = cChecked.filter((o) => o.claimSupport === 'Unverified').length;
     const cGhost = cChecked.filter((o) => o.ghostCitation).length;
     const cBlocked = sorted.filter((o) => o.coverageState !== 'Checked').length;
+    const fanOutQueries = [...new Set(sorted.flatMap((o) => o.fanOutQueries))];
 
     const stabilityLabel =
       cBlocked === repeatN
         ? `Blocked ${cBlocked}/${repeatN}`
-        : `Mention ${cMentions}/${cChecked.length} · Cited ${cCited}/${cChecked.length} · Supported ${cSupported}/${cChecked.length}`;
+        : `Mention ${cMentions}/${cChecked.length} · Found-in ${cFoundIn}/${cChecked.length} · Cited ${cCited}/${cChecked.length} · Supported ${cSupported}/${cChecked.length}`;
 
     return {
       prompt_id: first.prompt_id,
@@ -283,12 +328,14 @@ export function evaluateGeoLedger(
       checkedRuns: cChecked.length,
       blockedRuns: cBlocked,
       mentionRuns: cMentions,
+      foundInRuns: cFoundIn,
       citedRuns: cCited,
       supportedRuns: cSupported,
       contradictedRuns: cContradicted,
       staleRuns: cStale,
       unverifiedRuns: cUnverified,
       ghostRuns: cGhost,
+      fanOutQueries,
       stabilityLabel,
       observations: sorted,
     };
@@ -338,7 +385,7 @@ export function evaluateGeoLedger(
   return {
     compositeScoreDisabled: true,
     policyStatement:
-      'No composite 0-100 score. Mention, Citation, Claim Support, Ghost Citation, and Blocked/Unknown coverage are reported with explicit numerators and denominators.',
+      'No composite 0-100 score. Mention, Found-in (retrieved without citation), Citation, Claim Support, Ghost Citation, and Blocked/Unknown coverage are reported with explicit numerators and denominators.',
     overallCoverageVerdict:
       blockedRuns + excludedRuns + unknownRuns > 0 ? 'INCOMPLETE_OR_BLOCKED' : 'COMPLETE',
     totalRuns: observations.length,
@@ -350,6 +397,11 @@ export function evaluateGeoLedger(
     insufficientRepeatConditions: conditions.filter((c) => c.insufficientRepeats).length,
     metrics: {
       mentionRate: ratio(mentionRuns, checkedObs.length, 'Mention Rate (Brand Mentioned / Checked)'),
+      foundInRate: ratio(
+        foundInRuns,
+        checkedObs.length,
+        'Found-in Rate (Retrieved without citation / Checked)',
+      ),
       citationRate: ratio(citedObs.length, checkedObs.length, 'Citation Rate (Cited / Checked)'),
       claimSupportRate: ratio(
         supportedRuns,

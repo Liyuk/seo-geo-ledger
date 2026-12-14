@@ -13,6 +13,7 @@ export interface ProbePromptSpec {
   expected_claim: string;
   locale: LocaleCode;
   region: string;
+  fan_out_queries?: string[];
 }
 
 export interface ProbeManifest {
@@ -125,6 +126,7 @@ export class ByokOpenAiCompatibleAdapter implements GeoProbeAdapter {
         target_url: prompt.target_url,
         page_version_sha: prompt.page_version_sha,
         brand_mentioned: false,
+        fan_out_queries: prompt.fan_out_queries ?? [],
         expected_claim: prompt.expected_claim,
         answer_excerpt: '',
         blocked_reason: `Missing ${this.apiKeyEnv} environment variable (Unknown/Unprobed)`,
@@ -163,6 +165,7 @@ export class ByokOpenAiCompatibleAdapter implements GeoProbeAdapter {
         target_url: prompt.target_url,
         page_version_sha: prompt.page_version_sha,
         brand_mentioned: false,
+        fan_out_queries: prompt.fan_out_queries ?? [],
         expected_claim: prompt.expected_claim,
         answer_excerpt: '',
         http_status: res.status,
@@ -174,6 +177,10 @@ export class ByokOpenAiCompatibleAdapter implements GeoProbeAdapter {
     const data = (await res.json()) as {
       choices?: { message?: { content?: string } }[];
       citations?: string[];
+      fan_out_queries?: string[];
+      search_queries?: string[];
+      retrieved_urls?: string[];
+      grounding_urls?: string[];
     };
     const text = data.choices?.[0]?.message?.content ?? '';
     const urls = [
@@ -181,6 +188,14 @@ export class ByokOpenAiCompatibleAdapter implements GeoProbeAdapter {
       ...(text.match(/https?:\/\/[^\s)>\]]+/gu) ?? []),
     ];
     const matchedUrl = urls.find((u) => u.includes(prompt.target_url)) ?? urls[0] ?? null;
+    const fanOut = [
+      ...(prompt.fan_out_queries ?? []),
+      ...(data.fan_out_queries ?? data.search_queries ?? []),
+    ];
+    const retrievedUrls = [
+      ...(data.retrieved_urls ?? data.grounding_urls ?? []),
+    ];
+    const foundInGrounding = retrievedUrls.some((u) => u.includes(prompt.target_url));
 
     return {
       prompt_id: prompt.prompt_id,
@@ -196,6 +211,9 @@ export class ByokOpenAiCompatibleAdapter implements GeoProbeAdapter {
       page_version_sha: prompt.page_version_sha,
       brand_mentioned: text.toLowerCase().includes(prompt.target_url.toLowerCase()),
       citation_url: matchedUrl,
+      fan_out_queries: fanOut,
+      retrieved_urls: retrievedUrls,
+      found_in_grounding: foundInGrounding,
       expected_claim: prompt.expected_claim,
       answer_excerpt: text.slice(0, 600),
       claim_verdict: 'Unverified', // BYOK text always waits for human/span verification

@@ -36,7 +36,15 @@ jobs:
           node bin/seo-geo-ledger.mjs --help
           node -e 'import("./dist/src/demo/synthetic-dataset.js").then(async m => {
             const d = await m.buildSyntheticDemoDataset();
-            if (d.seed !== 20261214 || d.contractReport.checkedPages !== 48 || d.ledgerReport.totalQueries !== 180 || d.geoReport.totalRuns !== 36) {
+            if (
+              d.seed !== 20261214 ||
+              d.contractReport.checkedPages !== 48 ||
+              !d.contractReport.llmsTxtReport.present ||
+              d.ledgerReport.totalQueries !== 180 ||
+              d.geoReport.totalRuns !== 36 ||
+              d.geoReport.metrics.foundInRate.numerator <= 0 ||
+              d.botLogReport.mismatchCount <= 0
+            ) {
               throw new Error("Synthetic demo invariant mismatch");
             }
           })'
