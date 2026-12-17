@@ -10,12 +10,14 @@ import { buildSyntheticDemoDataset } from '../src/demo/synthetic-dataset.ts';
 
 const execFileAsync = promisify(execFile);
 
-test('Synthetic Seed=20261214 dataset is deterministic and matches exact structural counts', async () => {
+test('Deterministic liyuk.com snapshot dataset matches structural counts and catches 3 regression fixtures', async () => {
   const d1 = await buildSyntheticDemoDataset();
   const d2 = await buildSyntheticDemoDataset();
 
   assert.equal(d1.seed, 20261214);
+  assert.equal(d1.domain, 'https://liyuk.com');
   assert.equal(d1.contractReport.checkedPages, 48);
+  assert.equal(d1.realSnapshotMeta?.realUrlCount, 44);
   assert.equal(d1.contractReport.llmsTxtReport.present, true);
   assert.ok(d1.contractReport.llmsTxtReport.totalLinks >= 8);
   assert.equal(d1.ledgerReport.totalQueries, 180);
@@ -23,6 +25,10 @@ test('Synthetic Seed=20261214 dataset is deterministic and matches exact structu
   assert.ok(d1.geoReport.metrics.foundInRate.numerator > 0);
   assert.ok(d1.geoReport.conditions.every((c) => c.fanOutQueries.length > 0));
   assert.ok(d1.botLogReport.mismatchCount >= 4);
+  assert.ok(d1.migrationReport.cycles.length >= 1);
+  assert.ok(d1.siteAuditIssues?.some((i) => i.code === 'HREFLANG_NOT_BIDIRECTIONAL'));
+  assert.ok(d1.siteAuditIssues?.some((i) => i.code === 'TITLE_OVER_BUDGET'));
+  assert.ok(d1.siteAuditIssues?.some((i) => i.code === 'MIGRATION_REDIRECT_LOOP'));
   assert.equal(d1.experiments.length, 2);
   assert.equal(d1.experiments[0]?.verdict, 'BlockedBySRM');
   assert.equal(d1.experiments[1]?.verdict, 'Adopt');
@@ -226,7 +232,7 @@ test('Read-only MCP server exposes safe tools and rejects unknown/mutating reque
     serverInfo: { name: string; version: string };
   };
   assert.equal(init.serverInfo.name, 'seo-geo-ledger-mcp');
-  assert.equal(init.serverInfo.version, '1.2.0');
+  assert.equal(init.serverInfo.version, '1.3.0');
 
   const list = (await handleMcpRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list' })) as {
     tools: { name: string }[];

@@ -6,6 +6,7 @@ import type {
   PageContractRecord,
   PageContractReport,
 } from '../shared/types.ts';
+import { DEFAULT_TITLE_WIDTH_BUDGET, visualWidth } from './html-core.ts';
 import { readImageFileSize } from './image-size.ts';
 import {
   emptyLlmsReport,
@@ -14,8 +15,7 @@ import {
   normalizeRoutePath,
 } from './llms-core.ts';
 
-export const DEFAULT_TITLE_WIDTH_BUDGET = 60;
-export { LLMS_NAVIGATION_HYGIENE_NOTICE, normalizeRoutePath };
+export { DEFAULT_TITLE_WIDTH_BUDGET, LLMS_NAVIGATION_HYGIENE_NOTICE, normalizeRoutePath, visualWidth };
 
 export interface AuditContractOptions {
   distDir: string;
@@ -27,23 +27,6 @@ export interface AuditContractOptions {
   requireOg?: boolean;
   requireSitemap?: boolean;
   requireRobots?: boolean;
-}
-
-export function visualWidth(value: string): number {
-  let width = 0;
-  for (const char of value) {
-    const code = char.codePointAt(0) ?? 0;
-    const wide =
-      (code >= 0x1100 && code <= 0x115f) ||
-      (code >= 0x2e80 && code <= 0xa4cf) ||
-      (code >= 0xac00 && code <= 0xd7a3) ||
-      (code >= 0xf900 && code <= 0xfaff) ||
-      (code >= 0xfe30 && code <= 0xfe6f) ||
-      (code >= 0xff00 && code <= 0xff60) ||
-      (code >= 0xffe0 && code <= 0xffe6);
-    width += wide ? 2 : 1;
-  }
-  return width;
 }
 
 async function walk(dir: string): Promise<string[]> {

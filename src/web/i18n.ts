@@ -2,132 +2,138 @@ export type UiLang = 'en' | 'zh';
 
 export interface UiDictionary {
   pageTitle: string;
-  editorialKicker: string;
   brandSubtitle: string;
+  sampleTelemetryPill: string;
   localActivePill: (count: number) => string;
-  summaryCounts: (pages: number, queries: number, geoRuns: number) => string;
   darkMode: string;
   lightMode: string;
   langToggleLabel: string;
+  resetBtn: string;
+  importBtn: string;
+  nav: {
+    audit: string;
+    performance: string;
+    aiCrawlers: string;
+    experiments: string;
+    whyNotAi: string;
+  };
+  viewHeaders: {
+    auditTitle: string;
+    auditSub: string;
+    performanceTitle: string;
+    performanceSub: string;
+    aiCrawlersTitle: string;
+    aiCrawlersSub: string;
+    experimentsTitle: string;
+    experimentsSub: string;
+    whyNotAiTitle: string;
+    whyNotAiSub: string;
+  };
   importBar: {
-    importBtn: string;
-    dropHint: string;
-    privacyNote: string;
-    downloadSampleBtn: string;
-    resetBtn: string;
     unsupportedFile: (name: string) => string;
     parseFailed: (name: string, msg: string) => string;
   };
-  tabs: {
-    geo: string;
-    ledger: string;
-    contract: string;
-    experiments: string;
+  siteAudit: {
+    kpiCrawled: string;
+    kpiCrawledSub: (realCount: number, fixtureCount: number) => string;
+    kpiErrors: string;
+    kpiErrorsSub: (issues: number, urls: number) => string;
+    kpiWarnings: string;
+    kpiWarningsSub: (issues: number, urls: number) => string;
+    kpiNotices: string;
+    kpiNoticesSub: (issues: number) => string;
+    kpiHreflang: string;
+    kpiHreflangSub: (sym: number, asym: number) => string;
+    kpiSync: string;
+    syncedLabel: string;
+    mismatchLabel: string;
+    kpiSyncSub: (sm: number) => string;
+    issuesTitle: string;
+    issuesSub: string;
+    filterAll: (n: number) => string;
+    filterErrors: (n: number) => string;
+    filterWarnings: (n: number) => string;
+    filterNotices: (n: number) => string;
+    sevError: string;
+    sevWarning: string;
+    sevNotice: string;
+    colSeverity: string;
+    colIssue: string;
+    colAffected: string;
+    colPctCrawled: string;
+    colAction: string;
+    inspectFix: string;
+    hideFix: string;
+    affectedUrlsHeading: string;
+    fixSnippetHeading: string;
+    copyFix: string;
+    copied: string;
+    pasteTitle: string;
+    pasteSub: string;
+    pastePlaceholder: string;
+    auditPastedBtn: string;
+    uploadFilesBtn: string;
+    sampleHtmlBtn: string;
+    sampleRobotsBtn: string;
+    sampleSitemapBtn: string;
+    pasteEmptyError: string;
+    pasteUnknownError: string;
+    htmlResultTitle: (route: string) => string;
+    sitemapResultTitle: string;
+    crawledTableTitle: (n: number) => string;
+    crawledTableSub: (origin: string) => string;
+    allLocales: (n: number) => string;
+    allStatuses: string;
+    statusFail: (n: number) => string;
+    statusPass: (n: number) => string;
+    colRoute: string;
+    colStatus: string;
+    colTitleCols: string;
+    colHreflang: string;
+    colSsrChars: string;
+    colIssues: string;
+    symLabel: string;
+    asymLabel: string;
+    cleanLabel: string;
+    migTitle: string;
+    migSub: (passed: number, total: number, loops: number, chains: number) => string;
+    colOldUrl: string;
+    colNewUrl: string;
+    colHops: string;
+    colAuditNotes: string;
+    llmsTitle: string;
+    llmsSummary: (valid: number, total: number, dead: number, canon: number) => string;
+    colLlmsUrl: string;
+    colLlmsRoute: string;
+    colLlmsCanonical: string;
+    colLlmsDetail: string;
   };
-  geo: {
-    kpiMention: string;
-    kpiMentionSub: (n: number, d: number) => string;
-    kpiFoundIn: string;
-    kpiFoundInSub: (n: number, d: number) => string;
-    kpiCitation: string;
-    kpiCitationSub: (n: number, d: number) => string;
-    kpiClaimSupport: string;
-    kpiClaimSupportSub: (n: number, d: number, citedPct: string) => string;
-    kpiGhostGuard: string;
-    ghostUnit: string;
-    kpiGhostGuardSub: (blocked: number, excluded: number, verdict: string) => string;
-    guardTitle: string;
-    guardBody: (blocked: number, excluded: number) => string;
-    matrixTitle: string;
-    matrixSub: string;
-    allEngines: (n: number) => string;
-    allStates: (n: number) => string;
-    searchPlaceholder: string;
-    colPrompt: string;
-    colEngine: string;
-    colRuns: string;
-    colStability: string;
-    fanOutPrefix: string;
-    inspectorTitle: string;
-    inspectorSub: (id: string) => string;
-    kCondition: string;
-    kCoverageGuard: string;
-    kTriLabel: string;
-    kFanOut: string;
-    kRetrievedUrls: string;
-    kPinnedSha: string;
-    kClaimHash: string;
-    kSnapshotSha: string;
-    kExpectedClaim: string;
-    kObservedAnswer: string;
-    presenceLabel: string;
-    supportLabel: string;
-    ghostBadge: string;
-    matchesCurrent: string;
-    staleSuffix: (sha: string) => string;
-    noAnswerReturned: string;
-    noFanOut: string;
-    noRetrieved: string;
-    queueTitle: (n: number) => string;
-    queueSub: string;
-    colId: string;
-    colState: string;
-    colReason: string;
-    crawlerTitle: string;
-    crawlerSub: string;
-    colCrawlerUa: string;
-    colCategory: string;
-    colTargetPath: string;
-    colCoverageState: string;
-    colMatchedRule: string;
-    allowedChecked: string;
-    disallowedExcluded: string;
-    botLogTitle: string;
-    botLogSub: (matched: number, total: number, aligned: number, d200: number, waf: number) => string;
-    botLogDisclaimer: string;
-    colBot: string;
-    colHits: string;
-    col2xx: string;
-    col403_429: string;
-    colDisallowed200: string;
-    colAllowedWaf: string;
-    colVerdict: string;
-    colTime: string;
-    colPathStatus: string;
-    colMismatchDetail: string;
-    mismatchTableTitle: string;
-    noMismatches: string;
-    runLabel: (idx: number) => string;
-    stabilityBlocked: (b: number, n: number) => string;
-    stabilitySupported: (s: number, n: number) => string;
-    stabilityFoundIn: (f: number) => string;
-  };
-  ledger: {
-    kpiQueries: string;
-    kpiQueriesSub: (imp: string, clicks: string) => string;
-    kpiSprintLowCtr: string;
-    kpiSprintLowCtrSub: (sprint: number, lowCtr: number) => string;
-    kpiCannibalGap: string;
-    kpiCannibalGapSub: (links: number, usefulRate: string) => string;
-    kpiGenAi: string;
-    kpiGenAiSub: (clicks: number) => string;
-    posOmitted: string;
-    genAiNoticeTitle: string;
-    genAiNoticeBody: string;
-    matrixTitle: (shown: number) => string;
-    matrixSub: string;
-    allOpps: (n: number) => string;
-    flagSprint: (n: number) => string;
-    flagLowCtr: (n: number) => string;
-    flagCannibal: (n: number) => string;
-    flagDeclining: (n: number) => string;
-    flagNew: (n: number) => string;
-    flagGap: (n: number) => string;
-    flagLinkOpp: (n: number) => string;
+  performance: {
+    kpiClicks: string;
+    kpiClicksSub: (queries: number) => string;
+    kpiImpressions: string;
+    kpiImpressionsSub: string;
+    kpiCtr: string;
+    kpiCtrSub: (lowCtr: number) => string;
+    kpiPosition: string;
+    kpiPositionSub: (sprint: number) => string;
+    trendTitle: string;
+    trendSub: string;
+    ctrCurveTitle: string;
+    ctrCurveSub: string;
+    tabAll: (n: number) => string;
+    tabSprint: (n: number) => string;
+    tabLowCtr: (n: number) => string;
+    tabCannibal: (n: number) => string;
+    tabGap: (n: number) => string;
+    importCsvBtn: string;
+    downloadSampleBtn: string;
+    resetBtn: string;
     allLocales: string;
     searchPlaceholder: string;
     colQuery: string;
     colLoc: string;
+    colClicks: string;
     colImp: string;
     colCtr: string;
     colPos: string;
@@ -136,7 +142,7 @@ export interface UiDictionary {
     noAnswerablePage: string;
     healthyBadge: string;
     gapBadge: string;
-    gateTitle: string;
+    detailTitle: string;
     q1Demand: string;
     q2Coverage: string;
     q3OwnerExit: string;
@@ -148,63 +154,62 @@ export interface UiDictionary {
     newGapBadge: string;
     coveredBadge: string;
     blockedBadge: string;
-    genAiPanelTitle: string;
-    genAiPanelSub: string;
+    genAiTitle: string;
+    genAiSub: string;
     colSurface: string;
-    colClicks: string;
     colSampleNote: string;
     posNA: string;
   };
-  contract: {
-    kpiPages: string;
-    kpiPagesSub: (idx: number, noidx: number, sm: number) => string;
-    kpiGate: string;
-    kpiGateSub: (excl: number, errs: number) => string;
-    kpiTitleOg: string;
-    kpiTitleOgSub: string;
-    kpiMigration: string;
-    kpiMigrationSub: (tested: number, total: number, chains: number, conflicts: number) => string;
-    matrixTitle: (n: number) => string;
-    matrixSub: (origin: string) => string;
-    allLocales: (n: number) => string;
-    allStatuses: string;
-    statusFail: (n: number) => string;
-    statusPass: (n: number) => string;
-    statusExcluded: string;
-    colRoute: string;
+  aiCrawlers: {
+    botAccessTitle: string;
+    botAccessSub: (matched: number, total: number, mismatches: number) => string;
+    botDisclaimer: string;
+    importRobotsBtn: string;
+    importLogsBtn: string;
+    colBot: string;
+    colCategory: string;
+    colRobotsRule: string;
+    colHits: string;
+    col200: string;
+    col403_429: string;
+    colMismatches: string;
     colStatus: string;
-    colTitleCols: string;
-    colHreflang: string;
-    colSsrChars: string;
-    colIssues: string;
-    symLabel: string;
-    asymLabel: string;
-    cleanLabel: string;
+    mismatchTitle: string;
+    noMismatches: string;
+    colTime: string;
+    colPathStatus: string;
+    colDetail: string;
+    kpiMention: string;
+    kpiMentionSub: (n: number, d: number) => string;
+    kpiRetrieved: string;
+    kpiRetrievedSub: (n: number, d: number) => string;
+    kpiCited: string;
+    kpiCitedSub: (n: number, d: number) => string;
+    kpiSupported: string;
+    kpiSupportedSub: (n: number, d: number) => string;
+    kpiBlocked: string;
+    kpiBlockedSub: (b: number, e: number) => string;
+    citationTitle: string;
+    citationSub: string;
+    allEngines: (n: number) => string;
+    allStatuses: (n: number) => string;
+    searchPlaceholder: string;
+    colPrompt: string;
+    colEngine: string;
+    colTargetUrl: string;
+    colVerificationStatus: string;
+    colVersionSha: string;
     inspectorTitle: string;
-    kTitle: (cols: number) => string;
-    kCanonical: string;
-    kSitemapRobots: string;
-    kJsonLdH1: string;
-    kOgBytes: string;
-    kIssues: string;
-    validWord: string;
-    invalidWord: string;
-    verifiedDims: (w: number, h: number) => string;
-    allCleanMsg: string;
-    migTitle: string;
-    migSub: (passed: number, total: number) => string;
-    colOldUrl: string;
-    colNewUrl: string;
-    colHops: string;
-    colAuditNotes: string;
-    llmsTitle: string;
-    llmsNotFound: string;
-    llmsNotice: string;
-    llmsSummary: (valid: number, total: number, dead: number, noindex: number, canon: number) => string;
-    colLlmsUrl: string;
-    colLlmsRoute: string;
-    colLlmsCanonical: string;
-    colLlmsDetail: string;
+    inspectorSub: (id: string) => string;
+    kPrompt: string;
+    kFanOut: string;
+    kPinnedSha: string;
+    kExpectedClaim: string;
+    kObservedAnswer: string;
+    matchesCurrent: string;
+    staleSuffix: (sha: string) => string;
+    noAnswerReturned: string;
+    noFanOut: string;
   };
   experiments: {
     kpiSrm: string;
@@ -245,7 +250,27 @@ export interface UiDictionary {
     colUrl: string;
     colErrorClass: string;
   };
+  whyNotAi: {
+    introTitle: string;
+    introBody: string;
+    colCapability: string;
+    colChatAi: string;
+    colLedger: string;
+    colLiveProof: string;
+    rows: {
+      capability: string;
+      chatAi: string;
+      ledger: string;
+      proofLabel: string;
+      proofTab: 'audit' | 'performance' | 'ai-crawlers' | 'experiments';
+    }[];
+    ctaAudit: string;
+    ctaPerf: string;
+  };
   charts: {
+    gscTrendAria: string;
+    gscClicksLabel: string;
+    gscImpressionsLabel: string;
     geoAria: string;
     geoLegend: {
       Supported: string;
@@ -270,183 +295,93 @@ export interface UiDictionary {
 }
 
 const EN_DICT: UiDictionary = {
-  pageTitle: 'seo-geo-ledger — Evidence-First SEO & GEO Engineering Ledger',
-  editorialKicker: 'Investigative Search & Citation Ledger',
-  brandSubtitle: 'Evidence-first SEO & GEO audit ledger — browser-local GSC, crawler policy & replay verification',
+  pageTitle: 'seo-geo-ledger — Technical SEO, GSC & AI Crawler Console',
+  brandSubtitle: 'Local-first Site Audit, Search Console & AI log verification',
+  sampleTelemetryPill: 'Sample Telemetry · liyuk.com',
   localActivePill: (count) => `Local Import (${count})`,
-  summaryCounts: (pages, queries, geoRuns) => `${pages} pages · ${queries} queries · ${geoRuns} runs`,
-  darkMode: 'Dark Mode',
-  lightMode: 'Light Mode',
+  darkMode: 'Dark',
+  lightMode: 'Light',
   langToggleLabel: '中文 / EN',
+  resetBtn: 'Reset Data',
+  importBtn: 'Import Files',
+  nav: {
+    audit: 'Site Audit',
+    performance: 'Search Performance',
+    aiCrawlers: 'AI Crawlers & Citations',
+    experiments: 'Experiments & Drops',
+    whyNotAi: 'Why Not Just Ask AI?',
+  },
+  viewHeaders: {
+    auditTitle: 'Site Audit',
+    auditSub: '44 real public liyuk.com bilingual pages + 3 labeled staging PR fixtures · zero black-box 0–100 score',
+    performanceTitle: 'Search Performance',
+    performanceSub: 'GSC query opportunities, rank-bucket CTR curves & browser-local Queries.csv drop-in',
+    aiCrawlersTitle: 'AI Crawlers & Citations',
+    aiCrawlersSub: 'robots.txt policy vs Cloudflare CDN HTTP 200/403/429 logs & citation verification',
+    experimentsTitle: 'Experiments & Drops',
+    experimentsSub: 'Staggered crawl/index lag timeline, SRM chi-square gate & 6-step traffic-drop checklist',
+    whyNotAiTitle: 'Why Not Just Ask ChatGPT / AI to Read My SEO?',
+    whyNotAiSub: 'Five concrete engineering checks where chat prompts fail or hallucinate and deterministic code catches real bugs',
+  },
   importBar: {
-    importBtn: 'Import Local Files',
-    dropHint: 'Drop files here to re-evaluate live:',
-    privacyNote: '100% browser-local · zero upload',
-    downloadSampleBtn: 'Download Sample CSV',
-    resetBtn: 'Reset Sample Data',
     unsupportedFile: (name) =>
-      `Unrecognized file "${name}". Supported: GSC Queries.csv, robots.txt, llms.txt, or bot-logs.jsonl.`,
+      `Unsupported file "${name}". Drop HTML, robots.txt, sitemap.xml, llms.txt, Queries.csv, or bot-logs.jsonl.`,
     parseFailed: (name, msg) => `Could not parse "${name}": ${msg}`,
   },
-  tabs: {
-    geo: 'GEO Evidence & Audit Guard',
-    ledger: 'GSC & GenAI Ledger',
-    contract: 'Page Contract & 301 Migration',
-    experiments: 'Experiments, SRM & Triage',
-  },
-  geo: {
-    kpiMention: 'Mention Rate (Checked)',
-    kpiMentionSub: (n, d) => `${n}/${d} runs mentioned brand`,
-    kpiFoundIn: 'Found-in (Uncited) Rate',
-    kpiFoundInSub: (n, d) => `${n}/${d} retrieved without citation URL`,
-    kpiCitation: 'Citation Rate (Checked)',
-    kpiCitationSub: (n, d) => `${n}/${d} runs included source link`,
-    kpiClaimSupport: 'Claim Support Rate',
-    kpiClaimSupportSub: (n, d, citedPct) => `${n}/${d} checked (${citedPct} of cited)`,
-    kpiGhostGuard: 'Ghost Citation & Guard',
-    ghostUnit: 'ghost',
-    kpiGhostGuardSub: (b, e, v) => `${b} WAF Blocked · ${e} robots Excluded · ${v}`,
-    guardTitle: 'Audit Integrity Guard Active:',
-    guardBody: (b, e) =>
-      `No composite 0–100 score. Mention, Found-in (retrieved without citation), Citation, Claim Support, Ghost Citation, and Blocked/Unknown coverage are reported with explicit numerators and denominators. Blocked (${b}) and robots-Excluded (${e}) runs are physically prevented from coercing into Pass or 0.`,
-    matrixTitle: 'Multi-Engine Repeat-Run Evidence Matrix (N = 3 trials/condition)',
-    matrixSub: 'Click any trial chip (R1/R2/R3) to inspect fan-out queries, Found-in grounding URLs, and source-span SHA-256.',
-    allEngines: (n) => `All Engines (${n})`,
-    allStates: (n) => `All States (${n})`,
-    searchPlaceholder: 'Search prompt, fan-out, or URL...',
-    colPrompt: 'Prompt & Query Fan-Out',
-    colEngine: 'Engine',
-    colRuns: 'N=3 Repeat Runs',
-    colStability: 'Stability',
-    fanOutPrefix: 'Fan-out',
-    inspectorTitle: 'Evidence & Provenance Inspector',
-    inspectorSub: (id) => `Immutable snapshot binding for ${id}`,
-    kCondition: 'Condition',
-    kCoverageGuard: 'Coverage Guard',
-    kTriLabel: 'Tri-Label State',
-    kFanOut: 'Fan-Out Queries',
-    kRetrievedUrls: 'Retrieved (Found-in)',
-    kPinnedSha: 'Pinned Page SHA',
-    kClaimHash: 'Claim Hash',
-    kSnapshotSha: 'Snapshot SHA-256',
-    kExpectedClaim: 'Expected Claim',
-    kObservedAnswer: 'Observed Answer',
-    presenceLabel: 'Presence',
-    supportLabel: 'Support',
-    ghostBadge: 'GhostCitation',
-    matchesCurrent: '(matches current)',
-    staleSuffix: (sha) => `→ current ${sha} (STALE)`,
-    noAnswerReturned: 'No answer returned (blocked/empty)',
-    noFanOut: 'None recorded',
-    noRetrieved: 'None retrieved in grounding',
-    queueTitle: (n) => `Human Revision Queue (${n} items)`,
-    queueSub: 'Contradicted, Stale, GhostCited, and Blocked runs queued for review — never auto-mutated.',
-    colId: 'ID',
-    colState: 'State',
-    colReason: 'Reason',
-    crawlerTitle: 'RFC 9309 Crawler Policy Audit (Search vs Training vs User-Triggered)',
-    crawlerSub: 'Evaluated across /en/docs/rate-limits/ and /enterprise/sla-pricing/ · Policy smoke check only (not IP-verified bot proof).',
-    colCrawlerUa: 'Crawler UA',
-    colCategory: 'Category',
-    colTargetPath: 'Target Path',
-    colCoverageState: 'Coverage State',
-    colMatchedRule: 'Matched Rule',
-    allowedChecked: 'Allowed (Checked)',
-    disallowedExcluded: 'Disallowed (Excluded)',
-    botLogTitle: 'AI Bot Server / CDN Access Log Analyzer',
-    botLogSub: (matched, total, aligned, d200, waf) =>
-      `${matched}/${total} matched bot requests · ${aligned} aligned · ${d200} disallowed still getting 200 · ${waf} allowed blocked by WAF 403/429`,
-    botLogDisclaimer:
-      'Compares robots.txt rules against actual HTTP status logs. Unverified UA headers are spoofable; confirm ASN/IP ranges or rDNS separately.',
-    colBot: 'Bot UA',
-    colHits: 'Hits',
-    col2xx: '2xx',
-    col403_429: '403/429',
-    colDisallowed200: 'Disallowed → 200',
-    colAllowedWaf: 'Allowed → WAF',
-    colVerdict: 'Log Verdict',
-    colTime: 'Time',
-    colPathStatus: 'Path & HTTP',
-    colMismatchDetail: 'Policy vs Actual Mismatch',
-    mismatchTableTitle: 'Detected Policy-vs-Actual Mismatches',
-    noMismatches: 'All observed bot requests match robots.txt rules.',
-    runLabel: (idx) => `R${idx}`,
-    stabilityBlocked: (b, n) => `Blocked ${b}/${n}`,
-    stabilitySupported: (s, n) => `Supported ${s}/${n}`,
-    stabilityFoundIn: (f) => `Found-in ${f}`,
-  },
-  ledger: {
-    kpiQueries: 'Deduplicated Web Queries',
-    kpiQueriesSub: (imp, clicks) => `${imp} imp · ${clicks} clicks (12 wks)`,
-    kpiSprintLowCtr: 'Sprint & Low-CTR Flags',
-    kpiSprintLowCtrSub: (sprint, lowCtr) => `${sprint} sprint (pos 8–20) · ${lowCtr} below half bucket median`,
-    kpiCannibalGap: 'Cannibalization & Content Gaps',
-    kpiCannibalGapSub: (links, rate) => `${links} internal link opps · Useful Page Rate: ${rate}`,
-    kpiGenAi: 'Segregated GenAI Aggregate',
-    kpiGenAiSub: (clicks) => `${clicks} clicks · Position: `,
-    posOmitted: 'N/A (Omitted by API)',
-    genAiNoticeTitle: 'Dec 2026 GSC GenAI API Boundary:',
-    genAiNoticeBody:
-      'Google Search Console GenAI aggregates (AI Overviews / AI Mode / Discover) omit average position and query-level prompt breakdown; Bing AI Performance provides sampled grounding queries only. GenAI surfaces stay strictly isolated from Web rank-bucket CTR math.',
-    matrixTitle: (shown) => `Site-Calibrated Rank-Bucket CTR & Query Ledger (${shown} shown)`,
-    matrixSub: 'Click any query row to inspect its 12-week trend, cannibalization split, and 3-Question Answerability Gate.',
-    allOpps: (n) => `All Opportunities (${n})`,
-    flagSprint: (n) => `Sprint pos 8–20 (${n})`,
-    flagLowCtr: (n) => `Low-CTR (${n})`,
-    flagCannibal: (n) => `Cannibalization (${n})`,
-    flagDeclining: (n) => `Declining (${n})`,
-    flagNew: (n) => `New (${n})`,
-    flagGap: (n) => `Content Gaps (${n})`,
-    flagLinkOpp: (n) => `Link Opps (${n})`,
-    allLocales: 'All Locales',
-    searchPlaceholder: 'Filter query or URL...',
-    colQuery: 'Query',
-    colLoc: 'Loc',
-    colImp: 'Imp',
-    colCtr: 'CTR',
-    colPos: 'Pos',
-    colFlags: 'Flags',
-    colOwningPage: 'Owning Page',
-    noAnswerablePage: 'No answerable page',
-    healthyBadge: 'healthy',
-    gapBadge: 'GAP',
-    gateTitle: 'Query & 3-Question Answerability Gate',
-    q1Demand: 'Q1 Demand',
-    q2Coverage: 'Q2 Existing Doc',
-    q3OwnerExit: 'Q3 Owner & Exit',
-    observedUrls: 'Observed URLs',
-    internalLinks: 'Internal Links',
-    noLinkOpps: 'No missing internal link candidates',
-    passBadge: 'PASS',
-    failBadge: 'FAIL',
-    newGapBadge: 'NEW GAP',
-    coveredBadge: 'COVERED',
-    blockedBadge: 'BLOCKED',
-    genAiPanelTitle: 'Segregated GenAI & Bing AI Surfaces',
-    genAiPanelSub: 'Aggregate clicks & impressions without fabricated rank positions.',
-    colSurface: 'Surface',
-    colClicks: 'Clicks',
-    colSampleNote: 'Sample / Note',
-    posNA: 'N/A',
-  },
-  contract: {
-    kpiPages: 'Built Bilingual Pages Audited',
-    kpiPagesSub: (idx, noidx, sm) => `${idx} indexable · ${noidx} noindex (${sm} sitemap URLs)`,
-    kpiGate: 'Page Contract Gate',
-    kpiGateSub: (excl, errs) => `${excl} Excluded · ${errs} contract error(s) caught pre-deploy`,
-    kpiTitleOg: 'Title Width & OG Asset Gate',
-    kpiTitleOgSub: 'CJK=2, ASCII=1 · OG image byte-size verified (1200×630)',
-    kpiMigration: '301 Migration Coverage',
-    kpiMigrationSub: (tested, total, chains, conflicts) =>
-      `${tested}/${total} clean · ${chains} chain · ${conflicts} canonical conflict`,
-    matrixTitle: (n) => `Static Build Page Contract Matrix (${n} pages)`,
-    matrixSub: (origin) => `Origin: ${origin} · Click any route to inspect contract details.`,
+  siteAudit: {
+    kpiCrawled: 'Crawled URLs',
+    kpiCrawledSub: (real, fix) => `${real} real liyuk.com + ${fix} staging fixtures`,
+    kpiErrors: 'Errors',
+    kpiErrorsSub: (issues, urls) => `${issues} issue types · ${urls} affected URLs`,
+    kpiWarnings: 'Warnings',
+    kpiWarningsSub: (issues, urls) => `${issues} issue types · ${urls} affected URLs`,
+    kpiNotices: 'Notices',
+    kpiNoticesSub: (issues) => `${issues} informational checks`,
+    kpiHreflang: 'Hreflang Pairs',
+    kpiHreflangSub: (sym, asym) => `${sym} symmetric · ${asym} missing return link`,
+    kpiSync: 'Sitemap & robots.txt',
+    syncedLabel: 'Synced',
+    mismatchLabel: 'Mismatch',
+    kpiSyncSub: (sm) => `${sm} sitemap URLs · robots.txt valid`,
+    issuesTitle: 'Issues by Severity',
+    issuesSub: 'Click any issue row to inspect affected URLs and copy the exact HTML, header, or redirect fix.',
+    filterAll: (n) => `All Issues (${n})`,
+    filterErrors: (n) => `Errors (${n})`,
+    filterWarnings: (n) => `Warnings (${n})`,
+    filterNotices: (n) => `Notices (${n})`,
+    sevError: 'Error',
+    sevWarning: 'Warning',
+    sevNotice: 'Notice',
+    colSeverity: 'Severity',
+    colIssue: 'Issue',
+    colAffected: 'Affected URLs',
+    colPctCrawled: '% of Crawled',
+    colAction: 'Drilldown',
+    inspectFix: 'URLs & Fix',
+    hideFix: 'Hide',
+    affectedUrlsHeading: 'Affected URLs',
+    fixSnippetHeading: 'Exact Fix Snippet',
+    copyFix: 'Copy Fix',
+    copied: 'Copied',
+    pasteTitle: 'Instant Paste & Drop Local Auditor',
+    pasteSub: 'Paste raw page HTML, robots.txt, sitemap.xml, or Queries.csv — or drag & drop local files. Runs 100% in your browser.',
+    pastePlaceholder: 'Paste raw <!doctype html>..., User-agent: *..., <urlset>..., or GSC Queries.csv here...',
+    auditPastedBtn: 'Audit Pasted Input',
+    uploadFilesBtn: 'Upload Local Files',
+    sampleHtmlBtn: 'Load Sample HTML Bug',
+    sampleRobotsBtn: 'Load Sample robots.txt',
+    sampleSitemapBtn: 'Load Sample sitemap.xml',
+    pasteEmptyError: 'Paste HTML, robots.txt, sitemap.xml, or CSV text first.',
+    pasteUnknownError: 'Could not detect input format. Try HTML (<html...), robots.txt (User-agent:), sitemap.xml (<urlset>), or GSC CSV.',
+    htmlResultTitle: (route) => `Browser HTML Audit Result (${route})`,
+    sitemapResultTitle: 'Browser Sitemap XML Audit Result',
+    crawledTableTitle: (n) => `Crawled URLs Inspector (${n} pages)`,
+    crawledTableSub: (origin) => `Origin: ${origin} · Inspect title visual width (CJK=2, ASCII=1), canonical, hreflang & SSR chars.`,
     allLocales: (n) => `All Locales (${n})`,
     allStatuses: 'All Statuses',
     statusFail: (n) => `Fail (${n})`,
     statusPass: (n) => `Pass (${n})`,
-    statusExcluded: 'Excluded / Noindex',
-    colRoute: 'Route',
+    colRoute: 'URL Path',
     colStatus: 'Status',
     colTitleCols: 'Title Cols',
     colHreflang: 'Hreflang',
@@ -455,388 +390,578 @@ const EN_DICT: UiDictionary = {
     symLabel: 'Symmetric',
     asymLabel: 'Asymmetric',
     cleanLabel: 'Clean',
-    inspectorTitle: 'Route Contract Inspector',
-    kTitle: (cols) => `Title (${cols} cols)`,
-    kCanonical: 'Canonical',
-    kSitemapRobots: 'Sitemap / Robots',
-    kJsonLdH1: 'JSON-LD & H1',
-    kOgBytes: 'OG Image Bytes',
-    kIssues: 'Issues',
-    validWord: 'valid',
-    invalidWord: 'INVALID',
-    verifiedDims: (w, h) => `${w}×${h} verified`,
-    allCleanMsg: 'All pre-deploy Page Contract invariants pass.',
-    migTitle: '301/308 Migration Replay & Chain Auditor',
-    migSub: (passed, total) =>
-      `${passed}/${total} clean 1-hop mappings · Catches chains, cycles & canonical drift.`,
+    migTitle: '301/308 Redirect & Migration Rules',
+    migSub: (passed, total, loops, chains) =>
+      `${passed}/${total} clean 1-hop mappings · ${loops} loop · ${chains} multi-hop chain`,
     colOldUrl: 'Old URL',
-    colNewUrl: 'New URL / Action',
+    colNewUrl: 'Target / Action',
     colHops: 'Hops',
     colAuditNotes: 'Audit Notes',
-    llmsTitle: 'Optional llms.txt Navigation Hygiene Validator',
-    llmsNotFound: 'No llms.txt present in dist/ (optional file).',
-    llmsNotice: 'Navigation hygiene only — checks dist/ existence, non-noindex, and canonical URL match; never an AI citation guarantee.',
-    llmsSummary: (valid, total, dead, noindex, canon) =>
-      `${valid}/${total} valid · ${dead} dead link · ${noindex} noindex leak · ${canon} canonical mismatch`,
+    llmsTitle: 'llms.txt Link Hygiene Check',
+    llmsSummary: (valid, total, dead, canon) =>
+      `${valid}/${total} valid · ${dead} dead link · ${canon} canonical mismatch`,
     colLlmsUrl: 'Linked URL',
     colLlmsRoute: 'Resolved Route',
     colLlmsCanonical: 'Canonical Target',
-    colLlmsDetail: 'Hygiene Check',
+    colLlmsDetail: 'Status Detail',
+  },
+  performance: {
+    kpiClicks: 'Total Clicks',
+    kpiClicksSub: (q) => `Across ${q} deduplicated queries (12 wks)`,
+    kpiImpressions: 'Total Impressions',
+    kpiImpressionsSub: 'Web search surface · sample liyuk.com telemetry',
+    kpiCtr: 'Avg CTR',
+    kpiCtrSub: (low) => `${low} queries below half of site rank-bucket median`,
+    kpiPosition: 'Avg Position',
+    kpiPositionSub: (sprint) => `${sprint} striking-distance queries (Pos 8–20)`,
+    trendTitle: 'Search Performance Trend (12 Weeks)',
+    trendSub: 'Weekly clicks & impressions across liyuk.com queries.',
+    ctrCurveTitle: 'Site-Calibrated Median CTR by Rank Bucket',
+    ctrCurveSub: 'Low-CTR flags trigger only below 0.5x your own site bucket median.',
+    tabAll: (n) => `All Queries (${n})`,
+    tabSprint: (n) => `Striking Distance · Pos 8–20 (${n})`,
+    tabLowCtr: (n) => `Low-CTR Title Fixes (${n})`,
+    tabCannibal: (n) => `Cannibalization (${n})`,
+    tabGap: (n) => `Content Gaps (${n})`,
+    importCsvBtn: 'Import Queries.csv',
+    downloadSampleBtn: 'Download Sample CSV',
+    resetBtn: 'Reset Sample',
+    allLocales: 'All Locales',
+    searchPlaceholder: 'Filter query or URL...',
+    colQuery: 'Query',
+    colLoc: 'Loc',
+    colClicks: 'Clicks',
+    colImp: 'Impressions',
+    colCtr: 'CTR',
+    colPos: 'Position',
+    colFlags: 'Opportunity',
+    colOwningPage: 'Target Page',
+    noAnswerablePage: 'No matching page',
+    healthyBadge: 'healthy',
+    gapBadge: 'GAP',
+    detailTitle: 'Query Detail & Answerability Check',
+    q1Demand: 'Q1 Demand',
+    q2Coverage: 'Q2 Page Coverage',
+    q3OwnerExit: 'Q3 Owner & Exit',
+    observedUrls: 'Observed URLs',
+    internalLinks: 'Missing Internal Links',
+    noLinkOpps: 'No missing internal links',
+    passBadge: 'PASS',
+    failBadge: 'FAIL',
+    newGapBadge: 'NEW GAP',
+    coveredBadge: 'COVERED',
+    blockedBadge: 'BLOCKED',
+    genAiTitle: 'Segregated GenAI Surfaces (AI Overviews / AI Mode / Bing AI)',
+    genAiSub: 'GSC GenAI API slices omit average position & prompt breakdowns (shown as N/A, never rank 0).',
+    colSurface: 'Surface',
+    colSampleNote: 'Grounding Sample / Note',
+    posNA: 'N/A',
+  },
+  aiCrawlers: {
+    botAccessTitle: 'AI Crawler Policy vs CDN HTTP Status Logs',
+    botAccessSub: (matched, total, mismatches) =>
+      `${matched}/${total} matched bot requests · ${mismatches} policy-vs-HTTP mismatches detected`,
+    botDisclaimer:
+      'Compares liyuk.com robots.txt rules against HTTP status logs (200 / 403 / 429). Verify ASN/IP or reverse DNS before trusting User-Agent headers.',
+    importRobotsBtn: 'Import robots.txt',
+    importLogsBtn: 'Import .jsonl Logs',
+    colBot: 'Bot UA',
+    colCategory: 'Role',
+    colRobotsRule: 'robots.txt Rule',
+    colHits: 'Hits',
+    col200: '200 OK',
+    col403_429: '403 / 429',
+    colMismatches: 'Mismatches',
+    colStatus: 'Access Status',
+    mismatchTitle: 'Detected Policy vs CDN Status Mismatches',
+    noMismatches: 'All observed bot hits match robots.txt rules.',
+    colTime: 'Time',
+    colPathStatus: 'Path & HTTP',
+    colDetail: 'Mismatch Detail',
+    kpiMention: 'Mentioned',
+    kpiMentionSub: (n, d) => `${n}/${d} checked runs`,
+    kpiRetrieved: 'Retrieved (No Link)',
+    kpiRetrievedSub: (n, d) => `${n}/${d} in grounding without link`,
+    kpiCited: 'Cited with URL',
+    kpiCitedSub: (n, d) => `${n}/${d} checked runs`,
+    kpiSupported: 'Verified & Supported',
+    kpiSupportedSub: (n, d) => `${n}/${d} checked runs`,
+    kpiBlocked: 'WAF / Robots Blocked',
+    kpiBlockedSub: (b, e) => `${b} HTTP 403/429 · ${e} robots excluded`,
+    citationTitle: 'Citation Verification Log (N=3 Repeat Probes)',
+    citationSub: 'Click any row to inspect fan-out queries, pinned page SHA, and answer excerpt.',
+    allEngines: (n) => `All Engines (${n})`,
+    allStatuses: (n) => `All Verdicts (${n})`,
+    searchPlaceholder: 'Search prompt, URL, or fan-out...',
+    colPrompt: 'Prompt & Query Fan-Out',
+    colEngine: 'Engine',
+    colTargetUrl: 'Target URL',
+    colVerificationStatus: 'Verification Status',
+    colVersionSha: 'Page SHA',
+    inspectorTitle: 'Citation Evidence Detail',
+    inspectorSub: (id) => `Run ${id}`,
+    kPrompt: 'Prompt',
+    kFanOut: 'Fan-Out Queries',
+    kPinnedSha: 'Pinned Page SHA',
+    kExpectedClaim: 'Expected Claim',
+    kObservedAnswer: 'Observed Answer',
+    matchesCurrent: '(current)',
+    staleSuffix: (sha) => `(stale vs ${sha})`,
+    noAnswerReturned: 'No response body returned (WAF 403 / robots excluded).',
+    noFanOut: 'None recorded',
   },
   experiments: {
     kpiSrm: 'SRM Chi-Square Gate',
     srmPassed: 'PASSED',
     srmBlocked: 'BLOCKED',
     srmSub: (obsPct, chi2, pVal) => `Split ${obsPct}% vs 50.0% · χ²=${chi2}, p=${pVal}`,
-    kpiLag: 'Staggered Crawl & Index Lag',
+    kpiLag: 'Crawl & Index Lag',
     postIndexUnit: 'post-index',
     lagSub: (crawl, index, min) => `Crawl +${crawl}d · Index +${index}d · Min ${min}d`,
-    kpiCuped: 'CUPED Uplift & Variance',
-    cupedRefused: 'REFUSED',
-    cupedBlockedSub: 'Blocked by pre-analysis SRM/version gate',
+    kpiCuped: 'CUPED Uplift',
+    cupedRefused: 'BLOCKED',
+    cupedBlockedSub: 'Refused until SRM & version checks pass',
     cupedSub: (varRed, lo, hi) => `Variance -${varRed}% · 95% CI [+${lo}%, +${hi}%]`,
-    kpiVerdict: 'Bounded Protocol Verdict',
-    verdictSub: (owner, sha) => `Owner: ${owner} · Freeze SHA ${sha}`,
-    contaminationLogPrefix: 'Contamination Log:',
-    timelineTitle: 'Frozen 4-Timestamp Timeline & Daily Trajectory',
-    colIntegrityCheck: 'Integrity Check',
+    kpiVerdict: 'Verdict',
+    verdictSub: (owner, sha) => `Owner: ${owner} · SHA ${sha}`,
+    contaminationLogPrefix: 'Contamination:',
+    timelineTitle: 'Staggered Deployment Lag Timeline (deployed → crawled → indexed → observed)',
+    colIntegrityCheck: 'Pre-Analysis Check',
     colStatus: 'Status',
     colDetail: 'Detail',
-    frozenSpecSha: 'Frozen Spec SHA-256',
+    frozenSpecSha: 'Protocol Freeze SHA-256',
     verifiedBadge: 'VERIFIED',
     tamperedBadge: 'TAMPERED',
     versionRolloutMatch: 'Version Rollout Match',
     versionMinDetail: (pct) => `Minimum required ${pct} across treatment/control units.`,
     guardrailPrefix: 'Guardrail:',
-    guardrailDetail: (maxPct, tMean, cMean) =>
-      `Max allowed degradation +${maxPct}% (T=${tMean} vs C=${cMean})`,
-    contaminationPrefix: 'Contamination:',
+    guardrailDetail: (maxPct, tMean, cMean) => `Max allowed +${maxPct}% (T=${tMean} vs C=${cMean})`,
+    contaminationPrefix: 'Event:',
     sliceShare: (pct) => `${pct}% slice`,
-    triageTitle: (id) => `Traffic Incident Triage (${id})`,
-    triageSub: 'Strict 6-layer causation order preserving "checked_unchanged" negative evidence.',
-    negEvidenceBadge: (n) => `${n} negative evidence`,
-    primaryFinding: 'Primary Finding:',
-    colLayer: 'Layer',
+    triageTitle: (id) => `6-Step Traffic-Drop Checklist (${id})`,
+    triageSub: 'Ordered root-cause checklist preserving negative evidence ("Checked · No Anomaly").',
+    negEvidenceBadge: (n) => `${n} clean checks`,
+    primaryFinding: 'Root Cause:',
+    colLayer: 'Checklist Step',
     colEvidence: 'Evidence',
-    queueTitle: 'Idempotent Indexing & Submission Queue',
-    queueSub: (retryPct, dlqPct) =>
-      `Retry Rate: ${retryPct} · Dead-letter Rate: ${dlqPct} (acknowledged ≠ indexed)`,
+    queueTitle: 'Submission & Indexing Queue',
+    queueSub: (retryPct, dlqPct) => `Retry: ${retryPct} · Dead-letter: ${dlqPct} (acknowledged ≠ indexed)`,
     colUrl: 'URL',
     colErrorClass: 'Error Class',
   },
+  whyNotAi: {
+    introTitle: 'Asking ChatGPT to "audit my SEO" vs Deterministic Tooling',
+    introBody:
+      'LLMs are great for drafting copy or brainstorming titles, but asking a chat model to read your SEO fails on graph verification, crawl-block honesty, large CSV math, log reconciliation, and CI determinism.',
+    colCapability: 'SEO Engineering Task',
+    colChatAi: 'Asking ChatGPT / Claude in Chat',
+    colLedger: 'seo-geo-ledger (Deterministic)',
+    colLiveProof: 'Verify in This Console',
+    rows: [
+      {
+        capability: '1. 200-Page Reciprocal hreflang Graph Validation',
+        chatAi: 'You can only paste 1–2 URLs at a time. Chat AI assumes alternates are valid if <link rel="alternate"> looks syntactically right—missing broken backlinks across N×N pages.',
+        ledger: 'Parses every built HTML file in dist/ and checks exact bidirectional zh-CN ↔ en ↔ x-default symmetry across the entire site graph.',
+        proofLabel: 'See caught hreflang bug →',
+        proofTab: 'audit',
+      },
+      {
+        capability: '2. Honest Handling of robots.txt / WAF-Blocked Pages',
+        chatAi: 'Benchmarked LLM SEO skills skip robots.txt or 403-blocked URLs and still output "Pass" or hallucinate missing schema tags.',
+        ledger: 'Hard-locks 403/429 WAF and robots-excluded targets to Blocked / Excluded / Unknown. Never fabricates a Pass or 0–100 score.',
+        proofLabel: 'See 403 WAF blocks →',
+        proofTab: 'ai-crawlers',
+      },
+      {
+        capability: '3. Site-Calibrated Median CTR Across 5,000+ GSC Rows',
+        chatAi: 'Large GSC CSVs overflow chat context windows, trigger Python sandbox limits or timeouts, and rely on generic industry CTR curves while uploading private query logs.',
+        ledger: 'Runs 100% locally in browser/Node memory across thousands of EN/ZH GSC rows, computes your own rank-bucket medians, and flags Low-CTR & Cannibalization.',
+        proofLabel: 'Drop Queries.csv locally →',
+        proofTab: 'performance',
+      },
+      {
+        capability: '4. Reconciling CDN Bot HTTP 200/403 vs robots.txt',
+        chatAi: 'Reading robots.txt alone tells AI "Allow: /" — completely blind to Cloudflare Bot Fight Mode returning HTTP 403/429 to PerplexityBot and ClaudeBot.',
+        ledger: 'Joins RFC 9309 robots.txt path rules against raw CDN JSONL logs per bot UA to catch Disallowed → 200 and Allowed → WAF 403/429.',
+        proofLabel: 'Inspect bot log mismatches →',
+        proofTab: 'ai-crawlers',
+      },
+      {
+        capability: '5. Deterministic CI Exit Codes & Experiment SRM Gates',
+        chatAi: 'Chat outputs vary every run, cannot fail a GitHub Actions PR on exit code 1, and will happily call an A/B test winner even with 57/43 split leakage.',
+        ledger: 'Exits with code 1 on HTML/migration/bot-log failures, runs Pearson χ² SRM before CUPED (exit 2 on SRM fail), and exposes read-only --mcp tools.',
+        proofLabel: 'Inspect SRM block →',
+        proofTab: 'experiments',
+      },
+    ],
+    ctaAudit: 'Try Paste & Drop HTML Auditor',
+    ctaPerf: 'Test Local Queries.csv Import',
+  },
   charts: {
-    geoAria: 'GEO observations breakdown by engine and evidence state',
+    gscTrendAria: 'Weekly clicks and impressions trend across 12 weeks',
+    gscClicksLabel: 'Clicks',
+    gscImpressionsLabel: 'Impressions',
+    geoAria: 'AI citation verification distribution across engines',
     geoLegend: {
-      Supported: 'Supported',
-      Retrieved: 'Retrieved (Found-in)',
-      Mentioned: 'Mentioned/Unverified',
-      GhostCited: 'Ghost Cited',
-      Stale: 'Stale SHA',
+      Supported: 'Verified & Supported',
+      Retrieved: 'Retrieved (No Link)',
+      Mentioned: 'Mentioned · No Link',
+      GhostCited: 'Cited · Unverified',
+      Stale: 'Outdated Version',
       Contradicted: 'Contradicted',
-      Blocked: 'Blocked/Excluded',
-      Unknown: 'NotMentioned',
+      Blocked: 'Blocked',
+      Unknown: 'Not Mentioned',
     },
-    ctrAria: 'Site-calibrated median CTR by rank bucket with low-CTR half-median cutoff',
-    ctrLegend: 'Teal bar = site median CTR · Red dashed line = Low-CTR cutoff (< 0.5× bucket median)',
+    ctrAria: 'Site-calibrated median CTR by rank bucket',
+    ctrLegend: 'Blue bar = site median CTR · Red line = Low-CTR cutoff (< 0.5x median)',
     ctrTooltip: (label, pct, count) => `${label}: median ${pct} (${count} queries)`,
-    sparkAria: '12-week impressions trajectory',
-    expAria: 'Frozen experiment staggered timeline comparing treatment, control, and indexed share',
+    sparkAria: '12-week impressions sparkline',
+    expAria: 'Experiment staggered lag timeline comparing treatment, control, and indexed share',
     expDay: (d, date) => `Day ${d} (${date})`,
-    expLegendBlocked: 'Solid = Treatment · Dashed = Control · Shaded Area = Indexed Page Share %',
-    expLegendClean: 'Solid = Treatment · Dashed = Control · Shaded Area = Indexed Page Share %',
+    expLegendBlocked: 'Red = Treatment (SRM Blocked) · Dashed = Control · Shaded = Indexed %',
+    expLegendClean: 'Green = Treatment · Dashed = Control · Shaded = Indexed %',
     expMarkers: {
-      deployed_at: 'deployed_at',
-      crawled_at: 'crawled_at',
-      indexed_at: 'indexed_at',
-      observed_at: 'observed_at',
-      hotspot_spike: 'hotspot_spike',
+      deployed_at: 'deployed',
+      crawled_at: 'crawled',
+      indexed_at: 'indexed',
+      observed_at: 'observed',
+      hotspot_spike: 'traffic spike',
     },
   },
 };
 
 const ZH_DICT: UiDictionary = {
-  pageTitle: 'seo-geo-ledger — 证据优先的 SEO 与 GEO 工程台账',
-  editorialKicker: '搜索与引用证据工程台账',
-  brandSubtitle: '证据优先的 SEO 与 GEO 核验台账 —— 浏览器本地解析 GSC、爬虫策略与引用溯源',
+  pageTitle: 'seo-geo-ledger — 技术 SEO、GSC 与 AI 爬虫工程控制台',
+  brandSubtitle: '本地优先的技术体检、GSC 机会台账与爬虫日志核验',
+  sampleTelemetryPill: '示例遥测 · liyuk.com',
   localActivePill: (count) => `已导入本地文件 (${count})`,
-  summaryCounts: (pages, queries, geoRuns) => `${pages} 页面 · ${queries} 查询 · ${geoRuns} 回放`,
-  darkMode: '深色模式',
-  lightMode: '浅色模式',
+  darkMode: '深色',
+  lightMode: '浅色',
   langToggleLabel: '中文 / EN',
+  resetBtn: '恢复示例',
+  importBtn: '导入文件',
+  nav: {
+    audit: '技术体检',
+    performance: '搜索表现与机会',
+    aiCrawlers: 'AI 爬虫与引用',
+    experiments: '改版与掉量排查',
+    whyNotAi: '为什么不直接问 AI？',
+  },
+  viewHeaders: {
+    auditTitle: '技术体检（Site Audit）',
+    auditSub: '44 个真实已发布 liyuk.com 双语页面 + 3 个标注清晰的 Staging PR 回归样本 · 无黑箱 0–100 评分',
+    performanceTitle: '搜索表现与机会（Search Performance）',
+    performanceSub: 'GSC 点击/展示趋势、站内排名分桶 CTR 曲线与 100% 浏览器本地 Queries.csv 导入',
+    aiCrawlersTitle: 'AI 爬虫与引用（AI Crawlers & Citations）',
+    aiCrawlersSub: 'robots.txt 规则 vs Cloudflare CDN HTTP 200/403/429 访问日志比对与引用内容核验',
+    experimentsTitle: '改版与掉量排查（Experiments & Drops）',
+    experimentsSub: '抓取/索引延迟时间线、SRM 卡方检验门禁与六步流量掉量排查清单',
+    whyNotAiTitle: '为什么不直接让 ChatGPT 读 SEO？',
+    whyNotAiSub: '五类聊天框 AI 不可靠或会直接幻觉、必须用确定性工程校验的真实场景对照',
+  },
   importBar: {
-    importBtn: '导入本地文件',
-    dropHint: '拖入文件即刻重算：',
-    privacyNote: '100% 浏览器本地解析 · 零上传',
-    downloadSampleBtn: '下载示例 CSV',
-    resetBtn: '恢复示例数据',
     unsupportedFile: (name) =>
-      `无法识别文件「${name}」。支持：GSC Queries.csv、robots.txt、llms.txt 或 bot-logs.jsonl。`,
+      `无法识别「${name}」。支持 HTML、robots.txt、sitemap.xml、llms.txt、Queries.csv 或 bot-logs.jsonl。`,
     parseFailed: (name, msg) => `解析「${name}」失败：${msg}`,
   },
-  tabs: {
-    geo: 'GEO 证据与审计守卫',
-    ledger: 'GSC 与 GenAI 台账',
-    contract: '页面合同与 301 迁移',
-    experiments: '实验、SRM 与分诊',
+  siteAudit: {
+    kpiCrawled: '已扫描页面',
+    kpiCrawledSub: (real, fix) => `${real} 个真实 liyuk.com + ${fix} 个测试样本`,
+    kpiErrors: '错误（Errors）',
+    kpiErrorsSub: (issues, urls) => `${issues} 类严重错误 · ${urls} 个受影响 URL`,
+    kpiWarnings: '警告（Warnings）',
+    kpiWarningsSub: (issues, urls) => `${issues} 类警告 · ${urls} 个受影响 URL`,
+    kpiNotices: '提示（Notices）',
+    kpiNoticesSub: (issues) => `${issues} 项说明性检查`,
+    kpiHreflang: 'Hreflang 双语对称',
+    kpiHreflangSub: (sym, asym) => `${sym} 组对称 · ${asym} 组缺少回指`,
+    kpiSync: 'Sitemap 与 robots.txt',
+    syncedLabel: '同步正常',
+    mismatchLabel: '存在偏差',
+    kpiSyncSub: (sm) => `${sm} 个 Sitemap URL · robots.txt 有效`,
+    issuesTitle: '按严重度分组的问题清单（仿 Ahrefs Issues）',
+    issuesSub: '点击任意问题行展开受影响 URL 明细，并一键复制可直接使用的 HTML / 重定向修复代码。',
+    filterAll: (n) => `全部问题 (${n})`,
+    filterErrors: (n) => `Errors (${n})`,
+    filterWarnings: (n) => `Warnings (${n})`,
+    filterNotices: (n) => `Notices (${n})`,
+    sevError: 'Error',
+    sevWarning: 'Warning',
+    sevNotice: 'Notice',
+    colSeverity: '级别',
+    colIssue: '问题项',
+    colAffected: '影响 URL 数',
+    colPctCrawled: '占比',
+    colAction: '操作',
+    inspectFix: '查看 URL 与修复',
+    hideFix: '收起',
+    affectedUrlsHeading: '受影响 URL 明细',
+    fixSnippetHeading: '直接修复代码片段',
+    copyFix: '复制修复代码',
+    copied: '已复制',
+    pasteTitle: '浏览器本地粘贴 / 拖放即时审计器',
+    pasteSub: '直接粘贴页面 HTML、robots.txt、sitemap.xml 或 Queries.csv —— 或拖入本地文件，100% 浏览器内存运行零上传。',
+    pastePlaceholder: '在此粘贴 <!doctype html>...、User-agent: *...、<urlset>... 或 GSC Queries.csv 内容...',
+    auditPastedBtn: '立即本地校验',
+    uploadFilesBtn: '选择本地文件',
+    sampleHtmlBtn: '填入示例 HTML 缺陷',
+    sampleRobotsBtn: '填入示例 robots.txt',
+    sampleSitemapBtn: '填入示例 sitemap.xml',
+    pasteEmptyError: '请先粘贴 HTML、robots.txt、sitemap.xml 或 CSV 内容。',
+    pasteUnknownError: '未能识别输入格式。请粘贴 HTML (<html...)、robots.txt (User-agent:)、sitemap.xml (<urlset>) 或 GSC CSV。',
+    htmlResultTitle: (route) => `本地 HTML 页面校验结果 (${route})`,
+    sitemapResultTitle: '本地 Sitemap XML 校验结果',
+    crawledTableTitle: (n) => `已扫描页面明细表（${n} 页）`,
+    crawledTableSub: (origin) => `站点域名：${origin} · 检查标题视觉列宽（中文=2, ASCII=1）、Canonical、Hreflang 与 SSR 字数。`,
+    allLocales: (n) => `全部语言 (${n})`,
+    allStatuses: '全部状态',
+    statusFail: (n) => `失败 (${n})`,
+    statusPass: (n) => `通过 (${n})`,
+    colRoute: '路由路径',
+    colStatus: '状态',
+    colTitleCols: '标题列宽',
+    colHreflang: 'Hreflang',
+    colSsrChars: 'SSR 字数',
+    colIssues: '问题标记',
+    symLabel: '双向对称',
+    asymLabel: '缺少回指',
+    cleanLabel: '通过',
+    migTitle: '301/308 重定向与迁移规则审计',
+    migSub: (passed, total, loops, chains) =>
+      `${passed}/${total} 条清洁单跳映射 · ${loops} 条死循环 · ${chains} 条多跳链`,
+    colOldUrl: '旧 URL',
+    colNewUrl: '目标 URL / 动作',
+    colHops: '跳数',
+    colAuditNotes: '审计结果',
+    llmsTitle: 'llms.txt 导航链接卫生检查',
+    llmsSummary: (valid, total, dead, canon) =>
+      `${valid}/${total} 条有效 · ${dead} 条死链 · ${canon} 条 Canonical 不匹配`,
+    colLlmsUrl: '链接 URL',
+    colLlmsRoute: '解析路由',
+    colLlmsCanonical: '目标 Canonical',
+    colLlmsDetail: '检查详情',
   },
-  geo: {
-    kpiMention: '品牌提及率（已核验）',
-    kpiMentionSub: (n, d) => `${n}/${d} 轮回答提及品牌`,
-    kpiFoundIn: '召回未引率 (Found-in)',
-    kpiFoundInSub: (n, d) => `${n}/${d} 轮进入检索召回但未附引用链接`,
-    kpiCitation: '链接引用率（已核验）',
-    kpiCitationSub: (n, d) => `${n}/${d} 轮附带了来源 URL`,
-    kpiClaimSupport: '主张支持率',
-    kpiClaimSupportSub: (n, d, citedPct) => `${n}/${d} 已核验（占已引用回答的 ${citedPct}）`,
-    kpiGhostGuard: '幽灵引用与拦截守卫',
-    ghostUnit: '条幽灵引用',
-    kpiGhostGuardSub: (b, e, v) => `${b} 条 WAF 拦截 · ${e} 条 robots 排除 · ${v}`,
-    guardTitle: '审计完整性守卫已启用：',
-    guardBody: (b, e) =>
-      '禁用 0–100 复合总分。品牌提及、仅召回未引 (Found-in)、链接引用、主张支持、幽灵引用与拦截/未知覆盖度全部拆开输出精确分子分母。被 WAF 拦截（' +
-      `${b}` +
-      ' 条）及 robots 排除（' +
-      `${e}` +
-      ' 条）的样本在代码层物理阻断，绝不会被强行归为 Pass 或 0。',
-    matrixTitle: '多引擎重复回放证据矩阵（每组固定条件 N = 3 轮）',
-    matrixSub: '点击任意轮次芯片（R1/R2/R3）可查看子查询 Fan-Out、检索召回 URL 与来源片段 SHA-256 核验。',
-    allEngines: (n) => `全部引擎 (${n})`,
-    allStates: (n) => `全部状态 (${n})`,
-    searchPlaceholder: '搜索提示词、Fan-Out 子查询或 URL...',
-    colPrompt: '提示词与子查询 Fan-Out',
-    colEngine: '引擎',
-    colRuns: 'N=3 重复回放',
-    colStability: '稳定性',
-    fanOutPrefix: '子查询扩展',
-    inspectorTitle: '单条证据与溯源检查器',
-    inspectorSub: (id) => `证据 ${id} 的不可变快照绑定`,
-    kCondition: '固定条件',
-    kCoverageGuard: '覆盖守卫',
-    kTriLabel: '三层证据状态',
-    kFanOut: 'Fan-Out 子查询',
-    kRetrievedUrls: '检索召回 URL',
-    kPinnedSha: '绑定页面 SHA',
-    kClaimHash: '主张哈希',
-    kSnapshotSha: '快照 SHA-256',
-    kExpectedClaim: '预期核验主张',
-    kObservedAnswer: '模型回答摘录',
-    presenceLabel: '出现层级',
-    supportLabel: '证据支持',
-    ghostBadge: '幽灵引用',
-    matchesCurrent: '（与当前版本一致）',
-    staleSuffix: (sha) => `→ 当前版本 ${sha}（已过期）`,
-    noAnswerReturned: '无返回正文（被拦截或空响应）',
-    noFanOut: '未记录子查询扩展',
-    noRetrieved: '未在检索召回阶段命中目标页',
-    queueTitle: (n) => `人工修订待审队列（${n} 项）`,
-    queueSub: '事实矛盾、版本过期、幽灵引用与被拦截样本仅排队待审，绝不自动改写正文。',
-    colId: '编号',
-    colState: '状态',
-    colReason: '入队原因',
-    crawlerTitle: 'RFC 9309 爬虫策略审计（搜索抓取 vs 模型训练 vs 用户触发）',
-    crawlerSub: '在 /en/docs/rate-limits/ 与 /enterprise/sla-pricing/ 上校验 · 仅作策略冒烟检查（不等同于官方 IP 段实名核验）。',
-    colCrawlerUa: '爬虫 UA',
-    colCategory: '类别',
-    colTargetPath: '目标路径',
-    colCoverageState: '覆盖状态',
-    colMatchedRule: '命中规则',
-    allowedChecked: '允许（已检查）',
-    disallowedExcluded: '禁止（已排除）',
-    botLogTitle: 'AI 爬虫服务端 / CDN 访问日志比对分析',
-    botLogSub: (matched, total, aligned, d200, waf) =>
-      `匹配 ${matched}/${total} 条爬虫请求 · ${aligned} 条策略一致 · ${d200} 条禁爬仍返回 200 · ${waf} 条放行却被 WAF 403/429 拦截`,
-    botLogDisclaimer:
-      '将 robots.txt 策略与真实 HTTP 状态日志比对。未核验 IP 的 User-Agent 可被伪造；确认真实爬虫流量仍需核对官方 ASN/IP 段或反向 DNS。',
-    colBot: '爬虫 UA',
-    colHits: '请求数',
-    col2xx: '2xx 放行',
-    col403_429: '403/429 拦截',
-    colDisallowed200: '禁爬仍返 200',
-    colAllowedWaf: '放行遭 WAF 拦',
-    colVerdict: '日志判定',
-    colTime: '时间',
-    colPathStatus: '路径与状态码',
-    colMismatchDetail: '策略与实测偏差说明',
-    mismatchTableTitle: '策略与实测偏差明细',
-    noMismatches: '所有观测到的爬虫请求均与 robots.txt 规则一致。',
-    runLabel: (idx) => `R${idx}`,
-    stabilityBlocked: (b, n) => `拦截 ${b}/${n}`,
-    stabilitySupported: (s, n) => `支持 ${s}/${n}`,
-    stabilityFoundIn: (f) => `召回未引 ${f}`,
-  },
-  ledger: {
-    kpiQueries: '去重后 Web 查询词',
-    kpiQueriesSub: (imp, clicks) => `${imp} 次展示 · ${clicks} 次点击（12 周）`,
-    kpiSprintLowCtr: '冲刺词与低 CTR 异常',
-    kpiSprintLowCtrSub: (sprint, lowCtr) => `${sprint} 条冲刺词（8–20 名）· ${lowCtr} 条低于同段中位数一半`,
-    kpiCannibalGap: '内部蚕食与内容缺口',
-    kpiCannibalGapSub: (links, rate) => `${links} 处内链机会 · 有效页面率: ${rate}`,
-    kpiGenAi: '独立隔离 GenAI 聚合',
-    kpiGenAiSub: (clicks) => `${clicks} 次点击 · 平均排名: `,
-    posOmitted: 'N/A（官方 API 未提供）',
-    genAiNoticeTitle: '2026 年 12 月 GSC GenAI API 边界：',
-    genAiNoticeBody:
-      'Google Search Console GenAI 聚合数据（AI Overviews / AI Mode / Discover）明确省略平均排名与提示词拆解；Bing AI Performance 仅提供采样接地短语。GenAI 表与 Web 排名段 CTR 基线严格隔离，绝不编造排名 0。',
-    matrixTitle: (shown) => `站内排名分桶 CTR 基线与查询台账（当前显示 ${shown} 条）`,
-    matrixSub: '点击任意查询词行，查看 12 周展示走势、多页面蚕食拆分与三问可回答性门禁。',
-    allOpps: (n) => `全部机会 (${n})`,
-    flagSprint: (n) => `冲刺词 8–20 名 (${n})`,
-    flagLowCtr: (n) => `低点击率 (${n})`,
-    flagCannibal: (n) => `内部蚕食 (${n})`,
-    flagDeclining: (n) => `流量衰退 (${n})`,
-    flagNew: (n) => `新出现词 (${n})`,
-    flagGap: (n) => `内容缺口 (${n})`,
-    flagLinkOpp: (n) => `内链机会 (${n})`,
+  performance: {
+    kpiClicks: '总点击次数',
+    kpiClicksSub: (q) => `覆盖 ${q} 条去重查询（12 周）`,
+    kpiImpressions: '总展示次数',
+    kpiImpressionsSub: 'Web 搜索展示 · 基于 liyuk.com 路由的示例遥测',
+    kpiCtr: '平均点击率 (CTR)',
+    kpiCtrSub: (low) => `${low} 条查询低于本站同排名段中位数一半`,
+    kpiPosition: '平均排名',
+    kpiPositionSub: (sprint) => `${sprint} 条冲刺词（第 8–20 名）`,
+    trendTitle: '搜索表现趋势（12 周）',
+    trendSub: '按周统计点击次数与展示次数变化。',
+    ctrCurveTitle: '按排名分桶校准的站内中位数 CTR',
+    ctrCurveSub: '低点击率异常仅在与本站同排名分桶中位数对比后触发。',
+    tabAll: (n) => `全部查询 (${n})`,
+    tabSprint: (n) => `冲刺词 · 8–20 名 (${n})`,
+    tabLowCtr: (n) => `低 CTR 标题优化 (${n})`,
+    tabCannibal: (n) => `内部蚕食 (${n})`,
+    tabGap: (n) => `内容缺口 (${n})`,
+    importCsvBtn: '导入 Queries.csv',
+    downloadSampleBtn: '下载示例 CSV',
+    resetBtn: '恢复示例',
     allLocales: '全部语言',
-    searchPlaceholder: '筛选查询词或页面 URL...',
+    searchPlaceholder: '筛选查询词或 URL...',
     colQuery: '查询词',
     colLoc: '语言',
+    colClicks: '点击',
     colImp: '展示',
-    colCtr: '点击率',
+    colCtr: 'CTR',
     colPos: '排名',
     colFlags: '机会标记',
     colOwningPage: '归属页面',
-    noAnswerablePage: '无满足可回答性页面',
+    noAnswerablePage: '无匹配页面',
     healthyBadge: '健康',
     gapBadge: '缺口',
-    gateTitle: '查询详情与三问可回答性门禁',
+    detailTitle: '查询明细与三问可回答性检查',
     q1Demand: 'Q1 需求证据',
-    q2Coverage: 'Q2 已有覆盖',
+    q2Coverage: 'Q2 页面覆盖',
     q3OwnerExit: 'Q3 负责人与退场',
     observedUrls: 'GSC 观测 URL',
     internalLinks: '缺失内链建议',
-    noLinkOpps: '暂无缺失的内链候选页面',
+    noLinkOpps: '暂无缺失内链',
     passBadge: '通过',
     failBadge: '未过',
     newGapBadge: '新缺口',
     coveredBadge: '已覆盖',
     blockedBadge: '已阻断',
-    genAiPanelTitle: '隔离存储的 GenAI 与 Bing AI 表现面',
-    genAiPanelSub: '仅统计聚合点击与展示，绝不伪造平均排名。',
+    genAiTitle: '独立隔离的 GenAI 表现面（AI Overviews / AI Mode / Bing AI）',
+    genAiSub: 'GSC GenAI API 不提供平均排名与单条 Prompt 拆解（显示 N/A，绝不伪造排名 0）。',
     colSurface: '搜索表面',
-    colClicks: '点击',
-    colSampleNote: '采样短语 / 边界说明',
+    colSampleNote: '采样短语 / 说明',
     posNA: 'N/A',
   },
-  contract: {
-    kpiPages: '已审计双语静态页面',
-    kpiPagesSub: (idx, noidx, sm) => `${idx} 个可索引 · ${noidx} 个 noindex（${sm} 个 Sitemap URL）`,
-    kpiGate: '构建期页面合同门禁',
-    kpiGateSub: (excl, errs) => `${excl} 个正常排除 · 上线前拦下 ${errs} 处合同错误`,
-    kpiTitleOg: '标题列宽与 OG 图片门禁',
-    kpiTitleOgSub: '中文按 2 列 / ASCII 按 1 列 · 实测 OG 图片字节宽高 (1200×630)',
-    kpiMigration: '301 迁移映射覆盖率',
-    kpiMigrationSub: (tested, total, chains, conflicts) =>
-      `${tested}/${total} 条清洁映射 · ${chains} 条多跳链 · ${conflicts} 处 Canonical 冲突`,
-    matrixTitle: (n) => `静态构建页面合同矩阵（${n} 页）`,
-    matrixSub: (origin) => `目标站点：${origin} · 点击任意路由查看完整合同检查明细。`,
-    allLocales: (n) => `全部语言 (${n})`,
-    allStatuses: '全部状态',
-    statusFail: (n) => `失败 (${n})`,
-    statusPass: (n) => `通过 (${n})`,
-    statusExcluded: '已排除 / Noindex',
-    colRoute: '路由',
-    colStatus: '状态',
-    colTitleCols: '标题列宽',
-    colHreflang: 'Hreflang',
-    colSsrChars: 'SSR 字数',
-    colIssues: '发现问题',
-    symLabel: '双向对称',
-    asymLabel: '缺少回指',
-    cleanLabel: '通过',
-    inspectorTitle: '路由合同检查详情',
-    kTitle: (cols) => `标题（${cols} 列）`,
-    kCanonical: '规范链接 Canonical',
-    kSitemapRobots: 'Sitemap / Robots',
-    kJsonLdH1: 'JSON-LD 与 H1',
-    kOgBytes: 'OG 图片字节尺寸',
-    kIssues: '错误明细',
-    validWord: '有效',
-    invalidWord: '无效',
-    verifiedDims: (w, h) => `${w}×${h} 字节校验通过`,
-    allCleanMsg: '所有上线前页面合同不变量均已通过。',
-    migTitle: '301/308 重定向迁移与跳数审计',
-    migSub: (passed, total) => `${passed}/${total} 条单跳清洁映射 · 拦截重定向链、死循环与规范链接漂移。`,
-    colOldUrl: '旧 URL',
-    colNewUrl: '目标 URL / 动作',
-    colHops: '跳数',
-    colAuditNotes: '审计说明',
-    llmsTitle: '可选 llms.txt 导航卫生校验器',
-    llmsNotFound: 'dist/ 中未包含可选文件 llms.txt。',
-    llmsNotice: '仅作导航卫生校验 —— 检查链接在 dist/ 中真实存在、非 noindex 且匹配 canonical；绝不作为 AI 引用保证。',
-    llmsSummary: (valid, total, dead, noindex, canon) =>
-      `${valid}/${total} 有效 · ${dead} 条死链 · ${noindex} 条 noindex 泄露 · ${canon} 条 Canonical 不匹配`,
-    colLlmsUrl: 'llms.txt 链接',
-    colLlmsRoute: '解析路由',
-    colLlmsCanonical: '目标 Canonical',
-    colLlmsDetail: '卫生检查结果',
+  aiCrawlers: {
+    botAccessTitle: 'AI 爬虫 robots.txt 策略 vs CDN 实测状态码',
+    botAccessSub: (matched, total, mismatches) =>
+      `匹配 ${matched}/${total} 条爬虫日志 · 发现 ${mismatches} 条策略与实测 HTTP 状态码偏差`,
+    botDisclaimer:
+      '将 liyuk.com 的 robots.txt 规则与 HTTP 访问日志（200 / 403 / 429）对账；确认真实爬虫流量需核对官方 ASN/IP 或反向 DNS。',
+    importRobotsBtn: '导入 robots.txt',
+    importLogsBtn: '导入 .jsonl 日志',
+    colBot: '爬虫 UA',
+    colCategory: '类型',
+    colRobotsRule: 'robots.txt 规则',
+    colHits: '请求数',
+    col200: '200 放行',
+    col403_429: '403 / 429',
+    colMismatches: '偏差数',
+    colStatus: '访问状态',
+    mismatchTitle: '策略与 CDN 实测偏差明细',
+    noMismatches: '所有观测到的爬虫请求均与 robots.txt 规则一致。',
+    colTime: '时间',
+    colPathStatus: '路径与状态码',
+    colDetail: '偏差说明',
+    kpiMention: '提及率',
+    kpiMentionSub: (n, d) => `${n}/${d} 次已核验回放`,
+    kpiRetrieved: '召回但未附链接',
+    kpiRetrievedSub: (n, d) => `${n}/${d} 次进入检索召回`,
+    kpiCited: '附带链接引用',
+    kpiCitedSub: (n, d) => `${n}/${d} 次已核验回放`,
+    kpiSupported: '已核验且支持',
+    kpiSupportedSub: (n, d) => `${n}/${d} 次已核验回放`,
+    kpiBlocked: 'WAF / robots 拦截',
+    kpiBlockedSub: (b, e) => `${b} 次 HTTP 403/429 · ${e} 次 robots 排除`,
+    citationTitle: 'AI 引用内容核验明细（N=3 次重复探测）',
+    citationSub: '点击任意行查看子查询扩展、绑定页面 SHA 与回答摘录。',
+    allEngines: (n) => `全部引擎 (${n})`,
+    allStatuses: (n) => `全部核验状态 (${n})`,
+    searchPlaceholder: '搜索问题、URL 或子查询...',
+    colPrompt: '探测问题与子查询扩展',
+    colEngine: 'AI 引擎',
+    colTargetUrl: '目标页面',
+    colVerificationStatus: '核验结论',
+    colVersionSha: '页面版本',
+    inspectorTitle: '引用证据详情',
+    inspectorSub: (id) => `样本 ${id}`,
+    kPrompt: '探测问题',
+    kFanOut: '子查询扩展',
+    kPinnedSha: '引用页面 SHA',
+    kExpectedClaim: '核验事实基准',
+    kObservedAnswer: '模型回答摘录',
+    matchesCurrent: '(最新版本)',
+    staleSuffix: (sha) => `(已过期，当前 ${sha})`,
+    noAnswerReturned: '无回答正文（遭遇 WAF 403 或 robots 屏蔽）。',
+    noFanOut: '无子查询记录',
   },
   experiments: {
-    kpiSrm: 'SRM 样本比例卡方门禁',
-    srmPassed: '已通过',
+    kpiSrm: 'SRM 样本比例检验',
+    srmPassed: '通过',
     srmBlocked: '已阻断',
-    srmSub: (obsPct, chi2, pVal) => `实测分组 ${obsPct}% vs 50.0% · χ²=${chi2}, p=${pVal}`,
-    kpiLag: '错位抓取与索引延迟',
+    srmSub: (obsPct, chi2, pVal) => `实测分流 ${obsPct}% vs 50.0% · χ²=${chi2}, p=${pVal}`,
+    kpiLag: '抓取与索引延迟',
     postIndexUnit: '天（索引后）',
     lagSub: (crawl, index, min) => `抓取 +${crawl}天 · 索引 +${index}天 · 最少需 ${min}天`,
-    kpiCuped: 'CUPED 净提升与方差缩减',
-    cupedRefused: '拒绝计算',
-    cupedBlockedSub: '已被前置 SRM / 版本一致性门禁阻断',
-    cupedSub: (varRed, lo, hi) => `方差下降 ${varRed}% · 95% 置信区间 [+${lo}%, +${hi}%]`,
-    kpiVerdict: '有限实验协议结论',
+    kpiCuped: 'CUPED 净提升',
+    cupedRefused: '拒绝输出',
+    cupedBlockedSub: 'SRM 或版本一致性未过，物理阻断提升估算',
+    cupedSub: (varRed, lo, hi) => `方差缩减 -${varRed}% · 95% CI [+${lo}%, +${hi}%]`,
+    kpiVerdict: '实验结论',
     verdictSub: (owner, sha) => `负责人：${owner} · 冻结哈希 ${sha}`,
-    contaminationLogPrefix: '污染事件记录：',
-    timelineTitle: '冻结四时间戳时间线与每日轨迹',
-    colIntegrityCheck: '完整性检查项',
+    contaminationLogPrefix: '污染记录：',
+    timelineTitle: '错位发布延迟时间线（上线 → 抓取 → 索引 → 观测）',
+    colIntegrityCheck: '前置完整性校验',
     colStatus: '状态',
-    colDetail: '详情说明',
-    frozenSpecSha: '冻结协议 SHA-256',
-    verifiedBadge: '哈希校验通过',
-    tamperedBadge: '协议已被篡改',
-    versionRolloutMatch: '版本投放一致性',
-    versionMinDetail: (pct) => `实验组与对照组最低要求一致率 ${pct}。`,
+    colDetail: '说明',
+    frozenSpecSha: '实验协议冻结 SHA-256',
+    verifiedBadge: '校验通过',
+    tamperedBadge: '协议已篡改',
+    versionRolloutMatch: '版本投放一致率',
+    versionMinDetail: (pct) => `要求实验组与对照组版本一致率 >= ${pct}。`,
     guardrailPrefix: '护栏指标：',
-    guardrailDetail: (maxPct, tMean, cMean) =>
-      `允许最大恶化 +${maxPct}%（实验组=${tMean} vs 对照组=${cMean}）`,
-    contaminationPrefix: '污染事件：',
-    sliceShare: (pct) => `影响 ${pct}% 样本`,
-    triageTitle: (id) => `流量事故分诊包 (${id})`,
-    triageSub: '严格按六层因果顺序排查，显式保留“已检查且无变化”的负向证据。',
-    negEvidenceBadge: (n) => `${n} 层负向证据`,
-    primaryFinding: '核心定位结论：',
-    colLayer: '排查层级',
+    guardrailDetail: (maxPct, tMean, cMean) => `允许最大恶化 +${maxPct}%（实验组=${tMean} vs 对照组=${cMean}）`,
+    contaminationPrefix: '异常事件：',
+    sliceShare: (pct) => `影响 ${pct}%`,
+    triageTitle: (id) => `六步流量掉量排查清单 (${id})`,
+    triageSub: '按因果顺序排查，显式保留“已核查无异常”的负向证据。',
+    negEvidenceBadge: (n) => `${n} 项无异常证据`,
+    primaryFinding: '根因定位：',
+    colLayer: '排查步骤',
     colEvidence: '核查证据',
-    queueTitle: '幂等收录提交与索引状态队列',
-    queueSub: (retryPct, dlqPct) => `重试率：${retryPct} · 死信率：${dlqPct}（已接收回执 ≠ 已收录）`,
+    queueTitle: '收录提交与索引队列',
+    queueSub: (retryPct, dlqPct) => `重试率：${retryPct} · 死信率：${dlqPct}（收到回执 ≠ 已收录）`,
     colUrl: '页面 URL',
-    colErrorClass: '错误分类',
+    colErrorClass: '错误类型',
+  },
+  whyNotAi: {
+    introTitle: '直接把网页丢给 ChatGPT 读 SEO vs 确定性工程工具',
+    introBody:
+      '大模型擅长润色文案或给标题起草建议，但用聊天框做技术 SEO 审计会在全站图谱校验、拦截诚实度、大表统计、日志对账和 CI 门禁上直接失灵。',
+    colCapability: 'SEO 工程任务',
+    colChatAi: '直接让 ChatGPT / Claude 读 SEO',
+    colLedger: 'seo-geo-ledger（确定性本地校验）',
+    colLiveProof: '在本控制台现场验证',
+    rows: [
+      {
+        capability: '1. 200 页双向 hreflang 图谱对称性校验',
+        chatAi: '一次只能贴 1–2 个 URL；只要单个页面里写了 <link rel="alternate"> 就会判对，完全发现不了跨页面漏掉回指链接的死角。',
+        ledger: '扫描构建产物 dist/ 下全部 HTML，确定性验证 zh-CN ↔ en ↔ x-default 双向回指（如立刻抓出 Staging PR 漏掉回指）。',
+        proofLabel: '查看抓出的 hreflang 缺陷 →',
+        proofTab: 'audit',
+      },
+      {
+        capability: '2. 诚实处理 robots.txt / WAF 拦截页（拒绝幻觉通过）',
+        chatAi: '公开基准测试表明，LLM SEO 技能遇到 robots.txt 或 403 拦截时会跳过抓取，然后靠猜测编造 Schema 缺失或直接给 Pass。',
+        ledger: '将 403/429 WAF 和 robots 排除的页面锁死为 Blocked / Excluded，绝不伪造 Pass 或虚荣总分。',
+        proofLabel: '查看 WAF 403 拦截记录 →',
+        proofTab: 'ai-crawlers',
+      },
+      {
+        capability: '3. 基于 5,000+ 行 GSC 数据计算本站分桶 CTR（零上传）',
+        chatAi: 'GSC 导出大表直接撑爆上下文窗口，只能用行业泛化经验值拍脑袋，还会把私有搜索日志上传给第三方云端。',
+        ledger: '100% 在本地浏览器/Node 内存遍历数千行中英文 GSC 数据，按本站各排名段中位数精准筛出低 CTR 标题与蚕食词。',
+        proofLabel: '本地拖入 Queries.csv →',
+        proofTab: 'performance',
+      },
+      {
+        capability: '4. 比对 CDN 爬虫实测 200/403 与 robots.txt 策略偏差',
+        chatAi: '只看 robots.txt 文本看见 Allow: / 就以为放行成功，完全不知道 Cloudflare WAF 正在对 PerplexityBot 和 ClaudeBot 返回 403/429。',
+        ledger: '把 RFC 9309 robots.txt 规则与 CDN JSONL 访问日志逐行关联，揪出禁爬仍返 200 和放行遭 WAF 拦截的真实偏差。',
+        proofLabel: '查看爬虫日志偏差表 →',
+        proofTab: 'ai-crawlers',
+      },
+      {
+        capability: '5. 确定性 CI 退出码门禁与实验 SRM 卡方阻断',
+        chatAi: '每次问答输出都不稳定，无法在 GitHub Actions 里以退出码 1 阻断 PR，还会在分流比例失衡（57/43）时直接宣布实验获胜。',
+        ledger: '发现合同/重定向/爬虫偏差直接 exit 1 拦住合并；实验必须先过 Pearson χ² SRM 检验再算 CUPED；提供只读 --mcp 让 AI 读取确定性事实。',
+        proofLabel: '查看 SRM 阻断案例 →',
+        proofTab: 'experiments',
+      },
+    ],
+    ctaAudit: '打开页面 HTML 本地校验器',
+    ctaPerf: '测试本地导入 Queries.csv',
   },
   charts: {
-    geoAria: '按 AI 引擎与证据状态划分的 GEO 回放分布图',
+    gscTrendAria: '12 周点击与展示变化趋势图',
+    gscClicksLabel: '点击次数',
+    gscImpressionsLabel: '展示次数',
+    geoAria: '按 AI 引擎划分的引用核验状态分布',
     geoLegend: {
-      Supported: '证据支持',
-      Retrieved: '仅召回未引',
-      Mentioned: '提及/待核验',
-      GhostCited: '幽灵引用',
-      Stale: '版本过期',
+      Supported: '已核验且支持',
+      Retrieved: '召回未附链',
+      Mentioned: '提及·无链接',
+      GhostCited: '附链未佐证',
+      Stale: '引用过期版本',
       Contradicted: '事实矛盾',
-      Blocked: '拦截/屏蔽',
+      Blocked: '被拦截',
       Unknown: '未提及',
     },
-    ctrAria: '按排名分桶校准的站内中位数 CTR 与低点击率警戒线',
-    ctrLegend: '青色柱 = 站内中位数 CTR · 红色虚线 = 低点击率阈值（< 同段中位数 0.5 倍）',
+    ctrAria: '按排名分桶校准的站内中位数 CTR',
+    ctrLegend: '蓝色柱 = 站内中位数 CTR · 红色虚线 = 低 CTR 阈值（< 0.5 倍中位数）',
     ctrTooltip: (label, pct, count) => `${label}：中位数 ${pct}（${count} 条查询）`,
-    sparkAria: '12 周展示量变化轨迹',
-    expAria: '冻结实验四时间戳与实验组/对照组及已索引比例轨迹图',
+    sparkAria: '12 周展示量走势',
+    expAria: '实验错位延迟时间线图',
     expDay: (d, date) => `第 ${d} 天 (${date})`,
-    expLegendBlocked: '实线 = 实验组 · 虚线 = 对照组 · 浅蓝阴影 = 已索引页面占比 %',
-    expLegendClean: '实线 = 实验组 · 虚线 = 对照组 · 浅蓝阴影 = 已索引页面占比 %',
+    expLegendBlocked: '红线 = 实验组（SRM 已阻断）· 虚线 = 对照组 · 浅蓝阴影 = 已索引比例 %',
+    expLegendClean: '绿线 = 实验组 · 虚线 = 对照组 · 浅蓝阴影 = 已索引比例 %',
     expMarkers: {
       deployed_at: '上线发布',
       crawled_at: '首次抓取',
       indexed_at: '完成索引',
       observed_at: '窗口观测',
-      hotspot_spike: '热点污染峰值',
+      hotspot_spike: '流量突发峰值',
     },
   },
 };
@@ -846,70 +971,96 @@ export function getDict(lang: UiLang): UiDictionary {
 }
 
 export function translateState(state: string, lang: UiLang): string {
-  if (lang === 'en') return state;
-  const map: Record<string, string> = {
-    ClaimSupported: '证据支持',
-    Retrieved: '召回未引',
-    Mentioned: '仅提及',
-    Cited: '已引用',
-    GhostCited: '幽灵引用',
-    Stale: '版本过期',
+  const enMap: Record<string, string> = {
+    ClaimSupported: 'Verified & Supported',
+    Stale: 'Cited Outdated Version',
+    Mentioned: 'Mentioned · No Link',
+    Retrieved: 'Mentioned · No Link',
+    Unverified: 'Mentioned · No Link',
+    GhostCited: 'Cited · Unverified',
+    Contradicted: 'Contradicted Claim',
+    Blocked: 'Blocked',
+    Excluded: 'Blocked',
+    Unknown: 'Not Mentioned',
+    NotMentioned: 'Not Mentioned',
+    Aligned: 'Aligned',
+    DisallowedServed200: 'Disallowed → 200',
+    AllowedWafBlocked: 'WAF 403/429',
+    MixedMismatch: 'Mixed Mismatch',
+    OriginError: 'Origin 5xx',
+    NoTraffic: 'No Traffic',
+    checked_unchanged: 'Checked · No Anomaly',
+    anomaly_found: 'Anomaly Found',
+    unchecked: 'Unchecked',
+    background_only: 'Background Only',
+    COMPLETE: 'Complete',
+    INCOMPLETE_OR_BLOCKED: 'Incomplete (Blocked)',
+  };
+
+  const zhMap: Record<string, string> = {
+    ClaimSupported: '已核验且支持',
+    Stale: '引用过期版本',
+    Mentioned: '提及 · 无链接',
+    Retrieved: '提及 · 无链接',
+    Unverified: '提及 · 无链接',
+    GhostCited: '附链 · 未佐证',
     Contradicted: '事实矛盾',
-    Unverified: '待核验',
-    Blocked: 'WAF 拦截',
-    Excluded: 'robots 排除',
-    Unknown: '未提及/未知',
+    Blocked: '被拦截',
+    Excluded: '被拦截',
+    Unknown: '未提及',
     NotMentioned: '未提及',
     NotApplicable: '不适用',
     Checked: '已核验',
     COMPLETE: '完整',
-    INCOMPLETE_OR_BLOCKED: '存在拦截/未完整覆盖',
+    INCOMPLETE_OR_BLOCKED: '存在拦截',
     Pass: '通过',
     Fail: '失败',
     Adopt: '采纳上线',
     Extend: '延长观察',
-    Rollback: '立即回滚',
+    Rollback: '回滚',
     Refuted: '假设证伪',
     BlockedBySRM: 'SRM 阻断',
-    checked_unchanged: '已核查无异常',
+    checked_unchanged: '已检查 · 无异常',
     anomaly_found: '发现异常',
-    unchecked: '未核查',
-    background_only: '仅作背景参考',
-    validated: '已验证生效',
+    unchecked: '未检查',
+    background_only: '仅背景参考',
+    validated: '已验证',
     indexed: '已索引',
     crawled: '已抓取',
-    acknowledged: '仅收到回执',
+    acknowledged: '已收回执',
     queued: '排队中',
     retry: '退避重试',
-    dead_letter: '死信隔离',
-    blocked: '状态阻断',
+    dead_letter: '死信',
+    blocked: '已阻断',
     search: '搜索爬虫',
     training: '训练爬虫',
-    'user-triggered': '用户触发抓取',
-    Aligned: '策略一致',
+    'user-triggered': '用户触发',
+    Aligned: '规则一致',
     DisallowedServed200: '禁爬仍返 200',
-    AllowedWafBlocked: '放行遭 WAF 拦',
+    AllowedWafBlocked: '遭 WAF 403/429',
     MixedMismatch: '混合偏差',
-    OriginError: '源站 5xx 错误',
-    NoTraffic: '无日志流量',
+    OriginError: '源站 5xx',
+    NoTraffic: '无流量',
     Valid: '有效',
-    DeadLink: '死链缺失',
+    DeadLink: '死链',
     NoindexLeak: 'Noindex 泄露',
-    CanonicalMismatch: 'Canonical 不一致',
+    CanonicalMismatch: 'Canonical 冲突',
     ForeignOrigin: '外域链接',
-    InvalidUrl: 'URL 格式无效',
+    InvalidUrl: '格式无效',
     sprint: '冲刺词',
     'low-ctr': '低点击率',
     cannibalization: '内部蚕食',
-    declining: '流量衰退',
+    declining: '流量下滑',
     new: '新词',
     UPDATE_EXISTING: '更新现有页面',
     MERGE_EXISTING: '合并重复页面',
     CREATE_NEW_PAGE: '准予新建页面',
-    RESEARCH_QUEUE: '挂起待补充规则',
-    RETIRE_OR_REJECT: '明确拒绝/退场',
+    RESEARCH_QUEUE: '待补充规则',
+    RETIRE_OR_REJECT: '拒绝/退场',
   };
-  return map[state] ?? state;
+
+  if (lang === 'en') return enMap[state] ?? state;
+  return zhMap[state] ?? state;
 }
 
 export function translateTriageLayer(id: string, defaultLabel: string, lang: UiLang): string {

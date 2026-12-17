@@ -6,18 +6,73 @@ function esc(str) {
         .replace(/>/gu, '&gt;')
         .replace(/"/gu, '&quot;');
 }
+export function renderGscPerformanceChart(matches, lang = 'en') {
+    const t = getDict(lang).charts;
+    const byWeek = new Map();
+    for (const m of matches) {
+        for (const w of m.weekly) {
+            const cur = byWeek.get(w.week) ?? { week: w.week, clicks: 0, impressions: 0 };
+            cur.clicks += w.clicks;
+            cur.impressions += w.impressions;
+            byWeek.set(w.week, cur);
+        }
+    }
+    const series = [...byWeek.values()].sort((a, b) => a.week.localeCompare(b.week));
+    if (series.length === 0)
+        return '';
+    const width = 680;
+    const height = 196;
+    const padL = 44;
+    const padR = 46;
+    const padT = 24;
+    const padB = 34;
+    const w = width - padL - padR;
+    const h = height - padT - padB;
+    const maxImp = Math.max(10, ...series.map((s) => s.impressions));
+    const maxClicks = Math.max(5, ...series.map((s) => s.clicks));
+    const stepX = w / Math.max(1, series.length - 1);
+    const toX = (i) => padL + i * stepX;
+    const toImpY = (v) => padT + h - (v / maxImp) * h;
+    const toClickY = (v) => padT + h - (v / maxClicks) * h;
+    const clickPts = series.map((s, i) => `${toX(i).toFixed(1)},${toClickY(s.clicks).toFixed(1)}`).join(' ');
+    const impPts = series.map((s, i) => `${toX(i).toFixed(1)},${toImpY(s.impressions).toFixed(1)}`).join(' ');
+    const clickArea = [
+        `${toX(0).toFixed(1)},${(padT + h).toFixed(1)}`,
+        ...series.map((s, i) => `${toX(i).toFixed(1)},${toClickY(s.clicks).toFixed(1)}`),
+        `${toX(series.length - 1).toFixed(1)},${(padT + h).toFixed(1)}`,
+    ].join(' ');
+    const xLabels = series
+        .map((s, i) => {
+        if (i !== 0 && i !== series.length - 1 && i % 3 !== 0)
+            return '';
+        return `<text x="${toX(i).toFixed(1)}" y="${height - 10}" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.7">${esc(s.week.replace(/^\d{4}-/u, ''))}</text>`;
+    })
+        .join('');
+    return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="${esc(t.gscTrendAria)}">
+    <line x1="${padL}" y1="${padT + h}" x2="${width - padR}" y2="${padT + h}" stroke="currentColor" stroke-opacity="0.18"/>
+    <line x1="${padL}" y1="${padT}" x2="${width - padR}" y2="${padT}" stroke="currentColor" stroke-opacity="0.08" stroke-dasharray="3 3"/>
+    <polygon points="${clickArea}" fill="#2563eb" opacity="0.10"/>
+    <polyline fill="none" stroke="#7c3aed" stroke-width="2" stroke-dasharray="4 3" points="${impPts}"/>
+    <polyline fill="none" stroke="#2563eb" stroke-width="2.5" points="${clickPts}"/>
+    <text x="${padL}" y="14" font-size="10.5" font-weight="600" fill="#2563eb">● ${esc(t.gscClicksLabel)}</text>
+    <text x="${padL + 115}" y="14" font-size="10.5" font-weight="600" fill="#7c3aed">┈ ${esc(t.gscImpressionsLabel)}</text>
+    <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="10" fill="#2563eb">${maxClicks}</text>
+    <text x="${width - padR + 6}" y="${padT + 4}" text-anchor="start" font-size="10" fill="#7c3aed">${maxImp}</text>
+    ${xLabels}
+  </svg>`;
+}
 export function renderGeoEngineChart(report, lang = 'en') {
     const t = getDict(lang).charts;
     const engines = [...new Set(report.observations.map((o) => o.engine))];
     const categories = [
-        { key: 'ClaimSupported', label: t.geoLegend.Supported, color: '#0f766e' },
-        { key: 'Retrieved', label: t.geoLegend.Retrieved, color: '#6d28d9' },
-        { key: 'Mentioned', label: t.geoLegend.Mentioned, color: '#1e40af' },
-        { key: 'GhostCited', label: t.geoLegend.GhostCited, color: '#b45309' },
-        { key: 'Stale', label: t.geoLegend.Stale, color: '#c2410c' },
-        { key: 'Contradicted', label: t.geoLegend.Contradicted, color: '#b91c1c' },
-        { key: 'Blocked', label: t.geoLegend.Blocked, color: '#464c56' },
-        { key: 'Unknown', label: t.geoLegend.Unknown, color: '#d6d1c6' },
+        { key: 'ClaimSupported', label: t.geoLegend.Supported, color: '#16a34a' },
+        { key: 'Retrieved', label: t.geoLegend.Retrieved, color: '#7c3aed' },
+        { key: 'Mentioned', label: t.geoLegend.Mentioned, color: '#2563eb' },
+        { key: 'GhostCited', label: t.geoLegend.GhostCited, color: '#d97706' },
+        { key: 'Stale', label: t.geoLegend.Stale, color: '#ea580c' },
+        { key: 'Contradicted', label: t.geoLegend.Contradicted, color: '#dc2626' },
+        { key: 'Blocked', label: t.geoLegend.Blocked, color: '#475569' },
+        { key: 'Unknown', label: t.geoLegend.Unknown, color: '#cbd5e1' },
     ];
     const rowH = 38;
     const padL = 132;
@@ -67,11 +122,11 @@ export function renderGeoEngineChart(report, lang = 'en') {
 }
 export function renderCtrBaselineChart(baselines, lang = 'en') {
     const t = getDict(lang).charts;
-    const width = 620;
-    const height = 188;
-    const padL = 46;
-    const padR = 16;
-    const padT = 18;
+    const width = 560;
+    const height = 196;
+    const padL = 42;
+    const padR = 14;
+    const padT = 22;
     const padB = 34;
     const w = width - padL - padR;
     const h = height - padT - padB;
@@ -86,25 +141,25 @@ export function renderCtrBaselineChart(baselines, lang = 'en') {
         const halfY = padT + h - bh / 2;
         const pctLabel = `${(b.medianCtr * 100).toFixed(1)}%`;
         return `
-        <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2, bh).toFixed(1)}" rx="2" fill="#0f766e" opacity="0.9">
+        <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2, bh).toFixed(1)}" rx="3" fill="#2563eb" opacity="0.88">
           <title>${esc(t.ctrTooltip(b.bucketLabel, pctLabel, b.sampleCount))}</title>
         </rect>
-        <line x1="${x.toFixed(1)}" y1="${halfY.toFixed(1)}" x2="${(x + bw).toFixed(1)}" y2="${halfY.toFixed(1)}" stroke="#c2410c" stroke-width="2" stroke-dasharray="3 2"/>
+        <line x1="${x.toFixed(1)}" y1="${halfY.toFixed(1)}" x2="${(x + bw).toFixed(1)}" y2="${halfY.toFixed(1)}" stroke="#dc2626" stroke-width="2" stroke-dasharray="3 2"/>
         <text x="${(x + bw / 2).toFixed(1)}" y="${Math.max(12, y - 5).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="currentColor">${pctLabel}</text>
-        <text x="${(x + bw / 2).toFixed(1)}" y="${height - 14}" text-anchor="middle" font-size="10.5" fill="currentColor">${esc(b.bucketLabel)}</text>
+        <text x="${(x + bw / 2).toFixed(1)}" y="${height - 12}" text-anchor="middle" font-size="10.5" fill="currentColor">${esc(b.bucketLabel)}</text>
       `;
     })
         .join('');
     return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="${esc(t.ctrAria)}">
-    <line x1="${padL}" y1="${padT + h}" x2="${width - padR}" y2="${padT + h}" stroke="currentColor" stroke-opacity="0.25"/>
+    <line x1="${padL}" y1="${padT + h}" x2="${width - padR}" y2="${padT + h}" stroke="currentColor" stroke-opacity="0.22"/>
     ${items}
-    <text x="${padL}" y="12" font-size="10.5" fill="currentColor" opacity="0.75">${esc(t.ctrLegend)}</text>
+    <text x="${padL}" y="13" font-size="10" fill="currentColor" opacity="0.75">${esc(t.ctrLegend)}</text>
   </svg>`;
 }
 export function renderSparkline(weekly, lang = 'en') {
     const t = getDict(lang).charts;
     const width = 340;
-    const height = 84;
+    const height = 78;
     const pad = 12;
     if (!weekly.length)
         return '';
@@ -120,7 +175,7 @@ export function renderSparkline(weekly, lang = 'en') {
     const last = weekly[weekly.length - 1];
     const first = weekly[0];
     return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="${esc(t.sparkAria)}">
-    <polyline fill="none" stroke="#0f766e" stroke-width="2.2" points="${pts}"/>
+    <polyline fill="none" stroke="#2563eb" stroke-width="2.2" points="${pts}"/>
     <text x="${pad}" y="${height - 1}" font-size="10" fill="currentColor" opacity="0.7">${esc(first.week)}</text>
     <text x="${width - pad}" y="${height - 1}" text-anchor="end" font-size="10" fill="currentColor" opacity="0.7">${esc(last.week)}</text>
   </svg>`;
@@ -166,7 +221,7 @@ export function renderExperimentTimelineChart(exp, lang = 'en') {
             staggerLevel = 0;
         lastMarkerX = x;
         const isTrap = d.eventMarker === 'hotspot_spike';
-        const stroke = isTrap ? '#c2410c' : '#0f766e';
+        const stroke = isTrap ? '#dc2626' : '#2563eb';
         const labelY = staggerLevel === 0 ? padT - 20 : padT - 6;
         const markerLabel = t.expMarkers[d.eventMarker] ?? d.eventMarker;
         return `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + h}" stroke="${stroke}" stroke-dasharray="3 3" stroke-width="1.4"/>
@@ -174,13 +229,13 @@ export function renderExperimentTimelineChart(exp, lang = 'en') {
     })
         .join('');
     return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="${esc(t.expAria)}">
-    <polygon points="${idxArea}" fill="#0f766e" opacity="0.1"/>
-    <line x1="${padL}" y1="${padT + h}" x2="${width - padR}" y2="${padT + h}" stroke="currentColor" stroke-opacity="0.25"/>
+    <polygon points="${idxArea}" fill="#2563eb" opacity="0.09"/>
+    <line x1="${padL}" y1="${padT + h}" x2="${width - padR}" y2="${padT + h}" stroke="currentColor" stroke-opacity="0.22"/>
     ${markers}
-    <polyline fill="none" stroke="#5c6370" stroke-width="2" stroke-dasharray="5 3" points="${cPts}"/>
-    <polyline fill="none" stroke="${exp.upliftBlocked ? '#c2410c' : '#0f766e'}" stroke-width="2.6" points="${tPts}"/>
+    <polyline fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="5 3" points="${cPts}"/>
+    <polyline fill="none" stroke="${exp.upliftBlocked ? '#dc2626' : '#16a34a'}" stroke-width="2.6" points="${tPts}"/>
     <text x="${padL}" y="${padT + h + 16}" font-size="10.5" fill="currentColor" opacity="0.75">${esc(t.expDay(1, series[0].date))}</text>
     <text x="${width - padR}" y="${padT + h + 16}" text-anchor="end" font-size="10.5" fill="currentColor" opacity="0.75">${esc(t.expDay(series.length, series[series.length - 1].date))}</text>
-    <text x="${padL}" y="${height - 6}" font-size="10.5" font-weight="600" fill="${exp.upliftBlocked ? '#c2410c' : '#0f766e'}">${esc(exp.upliftBlocked ? t.expLegendBlocked : t.expLegendClean)}</text>
+    <text x="${padL}" y="${height - 6}" font-size="10.5" font-weight="600" fill="${exp.upliftBlocked ? '#dc2626' : '#16a34a'}">${esc(exp.upliftBlocked ? t.expLegendBlocked : t.expLegendClean)}</text>
   </svg>`;
 }

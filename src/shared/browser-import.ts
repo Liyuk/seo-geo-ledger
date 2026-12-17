@@ -1,4 +1,11 @@
+import {
+  auditSingleHtmlString,
+  auditSitemapXmlString,
+  type SingleHtmlAuditResult,
+  type SitemapXmlAuditResult,
+} from '../audit/html-core.ts';
 import { evaluateLlmsTxtAgainstPages } from '../audit/llms-core.ts';
+import { buildSiteAuditIssues } from '../audit/site-audit-issues.ts';
 import { analyzeBotLogs, parseAccessLogJsonl } from '../geo/bot-logs.ts';
 import {
   auditRobotsPolicies,
@@ -7,8 +14,7 @@ import {
   parseRobotsTxt,
   STANDARD_AI_AND_SEARCH_CRAWLERS,
 } from '../geo/robots.ts';
-import { buildLedgerReport, localeOf } from '../ledger/gsc-core.ts';
-import { parseGscCsv } from '../ledger/gsc-core.ts';
+import { buildLedgerReport, localeOf, parseGscCsv } from '../ledger/gsc-core.ts';
 import type {
   BotAccessLogRow,
   DemoDatasetBundle,
@@ -21,11 +27,15 @@ import type {
   PageContractRecord,
 } from './types.ts';
 
+export type { SingleHtmlAuditResult, SitemapXmlAuditResult };
+
 export type LocalImportKind =
   | 'gsc-csv'
   | 'robots-txt'
   | 'llms-txt'
   | 'bot-logs-jsonl'
+  | 'html'
+  | 'sitemap-xml'
   | 'unknown';
 
 export interface LocalImportSummary {
@@ -45,6 +55,12 @@ export function detectLocalImportKind(filename: string, content: string): LocalI
   if (lower === 'llms.txt' || /(^|[\/_-])llms\.txt$/u.test(lower)) {
     return 'llms-txt';
   }
+  if (lower.endsWith('.html') || lower.endsWith('.htm')) {
+    return 'html';
+  }
+  if (lower.endsWith('.xml') || /sitemap.*\.xml$/u.test(lower)) {
+    if (/<(urlset|sitemapindex)\b/iu.test(trimmed)) return 'sitemap-xml';
+  }
   if (lower.endsWith('.jsonl') || lower.endsWith('.ndjson')) {
     return 'bot-logs-jsonl';
   }
@@ -52,7 +68,13 @@ export function detectLocalImportKind(filename: string, content: string): LocalI
     return 'gsc-csv';
   }
 
-  // Content sniffing fallback for arbitrarily named files
+  // Content sniffing fallback for arbitrarily named files or pasted text
+  if (/^<!doctype\s+html|<html\b|<head\b|<title>/iu.test(trimmed)) {
+    return 'html';
+  }
+  if (/<(urlset|sitemapindex)\b/iu.test(trimmed) || /<loc>https?:\/\//iu.test(trimmed)) {
+    return 'sitemap-xml';
+  }
   if (/^user-agent\s*:/imu.test(trimmed) && /^(?:allow|disallow|sitemap)\s*:/imu.test(trimmed)) {
     return 'robots-txt';
   }
@@ -76,7 +98,7 @@ export function detectLocalImportKind(filename: string, content: string): LocalI
   }
 
   if (
-    (lower.endsWith('.txt') || lower.endsWith('.md')) &&
+    (lower.endsWith('.txt') || lower.endsWith('.md') || !lower) &&
     (/\[[^\]]+\]\([^)]+\)/u.test(trimmed) || /^https?:\/\//imu.test(trimmed))
   ) {
     return 'llms-txt';
@@ -89,9 +111,10 @@ export function buildDocumentsFromContractPages(
   pages: PageContractRecord[],
 ): LedgerDocument[] {
   return pages
-    .filter((p) => !p.noindex)
+    .filter((p) => !p.noindex && !p.route.includes('/staging-pr/'))
     .map((p) => {
       const slugWords = p.route
+        .replace(/^\/(en\/)?(docs|consulting|projects|writing|research)\/\d{4}\/\d{2}\//u, '')
         .replace(/^\/(en\/)?(docs|consulting)\//u, '')
         .replace(/[-/]+/gu, ' ')
         .trim();
@@ -343,17 +366,23 @@ export function applyRobotsTxtToBundle(
   const allowedRules = geoReport.crawlerAudit.filter((c) => c.allowed).length;
   const totalRules = geoReport.crawlerAudit.length;
 
+  const nextContractReport = {
+    ...current.contractReport,
+    robotsTxtPresent: true,
+    robotsSitemapValid: hasSitemap,
+  };
+
   return {
     bundle: {
       ...current,
       robotsTxt,
       geoReport,
       botLogReport,
-      contractReport: {
-        ...current.contractReport,
-        robotsTxtPresent: true,
-        robotsSitemapValid: hasSitemap,
-      },
+      contractReport: nextContractReport,
+      siteAuditIssues: buildSiteAuditIssues({
+        contractReport: nextContractReport,
+        migrationReport: current.migrationReport,
+      }),
     },
     summary: {
       kind: 'robots-txt',
@@ -375,14 +404,20 @@ export function applyLlmsTxtToBundle(
     pages: current.contractReport.pages,
   });
 
+  const nextContractReport = {
+    ...current.contractReport,
+    llmsTxtPresent: true,
+    llmsTxtReport: evaluated.report,
+  };
+
   return {
     bundle: {
       ...current,
-      contractReport: {
-        ...current.contractReport,
-        llmsTxtPresent: true,
-        llmsTxtReport: evaluated.report,
-      },
+      contractReport: nextContractReport,
+      siteAuditIssues: buildSiteAuditIssues({
+        contractReport: nextContractReport,
+        migrationReport: current.migrationReport,
+      }),
     },
     summary: {
       kind: 'llms-txt',
@@ -423,37 +458,76 @@ export function applyBotLogsToBundle(
   };
 }
 
+export function runLocalHtmlAudit(
+  html: string,
+  origin: string,
+  filename = 'pasted-page.html',
+): { result: SingleHtmlAuditResult; summary: LocalImportSummary } {
+  const result = auditSingleHtmlString({ html, origin });
+  return {
+    result,
+    summary: {
+      kind: 'html',
+      filename,
+      detailEn: `${result.record.status} · title ${result.record.titleWidth}/60 cols · ${result.record.issues.length} issue(s)`,
+      detailZh: `${result.record.status} · 标题 ${result.record.titleWidth}/60 列 · ${result.record.issues.length} 项问题`,
+    },
+  };
+}
+
+export function runLocalSitemapAudit(
+  xml: string,
+  current: DemoDatasetBundle,
+  filename = 'sitemap.xml',
+): { result: SitemapXmlAuditResult; summary: LocalImportSummary } {
+  const knownRoutes = new Set(current.contractReport.pages.map((p) => p.route));
+  const result = auditSitemapXmlString({
+    xml,
+    origin: current.domain,
+    knownRoutes,
+  });
+  return {
+    result,
+    summary: {
+      kind: 'sitemap-xml',
+      filename,
+      detailEn: `${result.validOriginUrls}/${result.totalUrls} valid URLs · ${result.foreignOriginUrls.length} foreign · ${result.duplicateUrls.length} duplicates`,
+      detailZh: `${result.validOriginUrls}/${result.totalUrls} 条有效 URL · ${result.foreignOriginUrls.length} 条外域 · ${result.duplicateUrls.length} 条重复`,
+    },
+  };
+}
+
 export function createSampleGscCsv(lang: 'en' | 'zh'): string {
   if (lang === 'zh') {
     return [
       '热门查询,点击次数,展示次数,点击率,排名',
-      '"api 限流 429 重试最佳实践",128,940,13.62%,2.1',
-      '"webhook 签名校验 hmac-sha256",92,780,11.79%,2.6',
-      '"oauth pkce 接入 S256 参数",41,610,6.72%,5.3',
-      '"幂等键 重试退避 边缘节点策略",18,520,3.46%,11.4',
-      '"网关 502 超时排查 生产环境",11,480,2.29%,14.2',
-      '"数据库连接池 调优 事务模式",46,430,10.70%,3.1',
-      '"saml 单点登录 配置 okta",6,410,1.46%,2.4',
-      '"api key 轮换 最小权限",33,390,8.46%,4.2',
-      '"typescript sdk 迁移 node 24",14,340,4.12%,10.8',
-      '"sse 流式 断线重连 Last-Event-ID",9,310,2.90%,15.6',
-      '"cdn 缓存 vary 隔离 分流",27,290,9.31%,3.8',
-      '"边缘网关 mtls 双向认证 教程",2,240,0.83%,22.4',
+      '"Astro 个人博客框架 Fourfold",134,960,13.96%,2.0',
+      '"DeepSeek Harness 多模型路由 fallback",98,810,12.10%,2.5',
+      '"回国代理 搭建 VLESS Reality",48,680,7.06%,5.1',
+      '"博客 AI 助手 RAG 检索方案",19,540,3.52%,11.3',
+      '"评论系统指标怎么设计",12,470,2.55%,14.1',
+      '"技术 SEO canonical 规范链接",45,420,10.71%,3.2',
+      '"AI 时代核心竞争力 60分 80分",5,410,1.22%,2.3',
+      '"SEO 和 GEO 区别 答案证据",31,380,8.16%,4.3',
+      '"送礼怎样避免踩雷 提问框架",15,350,4.29%,10.6',
+      '"AI Gateway 模型路由 成本治理",10,320,3.13%,15.4',
+      '"免费股票历史行情数据 openbars",28,300,9.33%,3.7',
+      '"cloudflare workers 边缘缓存 与 seo 抓取预算",2,230,0.87%,21.8',
     ].join('\n');
   }
   return [
     'Top queries,Clicks,Impressions,CTR,Position',
-    '"api rate limit 429 retry-after",142,1020,13.92%,1.9',
-    '"webhook signature verification hmac-sha256",108,860,12.56%,2.4',
-    '"oauth pkce setup s256 challenge",54,710,7.61%,5.1',
-    '"idempotency key retry backoff jitter",21,590,3.56%,11.2',
-    '"gateway 502 timeout fix upstream",13,540,2.41%,13.8',
-    '"database connection pooling serverless",52,470,11.06%,2.9',
-    '"saml sso configuration okta metadata",7,460,1.52%,2.2',
-    '"api key rotation zero downtime",38,410,9.27%,4.4',
-    '"typescript sdk v4 migration esm",16,380,4.21%,10.4',
-    '"sse streaming reconnect resume token",11,330,3.33%,16.1',
-    '"cdn cache vary key surrogate",29,310,9.35%,3.5',
-    '"grpc streaming backpressure guide",3,260,1.15%,21.7',
+    '"astro static blog starter fourfold",146,1040,14.04%,1.9',
+    '"deepseek harness multi-source model fallback router",112,880,12.73%,2.4',
+    '"return to China proxy VLESS Reality setup",56,720,7.78%,5.0',
+    '"AI assistant for a blog RAG retrieval",22,600,3.67%,11.1',
+    '"data metrics for comment systems",14,530,2.64%,13.9',
+    '"technical SEO checklist canonical tags",51,460,11.09%,2.9',
+    '"human edge in the AI era 60 to 80",6,450,1.33%,2.2',
+    '"SEO vs GEO AI search visibility",39,410,9.51%,4.2',
+    '"how to choose gifts question framework",17,370,4.59%,10.3',
+    '"what is an AI gateway model routing",11,330,3.33%,15.8',
+    '"openbars free historical stock market data",30,310,9.68%,3.5',
+    '"astro pagefind bilingual search indexing",3,250,1.20%,21.4',
   ].join('\n');
 }

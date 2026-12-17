@@ -19,7 +19,7 @@ tags: [seo, technical-seo, ai, observability, reliability, metrics, open-source,
 translationKey: 2026/12/seo-geo-ledger
 ---
 
-[GitHub 仓库](https://github.com/Liyuk/seo-geo-ledger) · [在线交互式 4 标签工作台](https://liyuk.github.io/seo-geo-ledger/) · [v1.2.0 发布说明](https://github.com/Liyuk/seo-geo-ledger/releases/tag/v1.2.0)
+[GitHub 仓库](https://github.com/Liyuk/seo-geo-ledger) · [在线交互式 5 视图控制台](https://liyuk.github.io/seo-geo-ledger/) · [v1.3.0 发布说明](https://github.com/Liyuk/seo-geo-ledger/releases/tag/v1.3.0)
 
 今年八月我在个人站里连续写了五篇搜索增长工程笔记，从技术 SEO 页面合同、提交与收录状态机、关键词需求台账，一直追到 SEO 实验时间线和从 SEO 到 GEO 的证据核验。当时站里也已经跑着几套脚本：`audit-seo.mjs` 拦住上线前的页面元数据事故，`seo-signals.mjs` 与 `seo-match.mjs` 负责把 Google Search Console 数据写进本地 JSONL 再生成每周机会报告。
 
@@ -140,9 +140,23 @@ flowchart LR
 
 `EXP-2026-11A` 复现的是线上最容易误判的陷阱：分流受 CDN 缓存泄漏影响偏成 `56.8% / 43.2%`（卡方 $\chi^2 = 18.50$，$p = 1.70 \times 10^{-5} < 0.001$），版本一致率只有 `88.0%`，还叠加了一篇热点页污染和仅 4 天的索引后观察窗口。系统直接锁死成 `BlockedBySRM` 并拒绝输出任何 uplift 或 CUPED 值；切换到 `EXP-2026-12B` 时，分流通过（$p = 0.613$）、21 天索引后窗口走完、版本一致率 `99.2%`，CUPED 才解锁出方差下降 `61.9%`、净提升 `+11.07%`（95% CI `[+8.88%, +13.26%]`）并给出 `Adopt`。下方 `INC-2026-12-10` 则按六层因果顺序保留前两层"已查且无变化"的负向证据，把故障定在第三层误配的 `noindex` 与站点地图冲突，而不是一上来甩锅给核心算法更新。
 
+## v1.3.0：从“AI 论文看板”转向 Ahrefs / GSC 工程控制台与真实站点基线
+
+最早的 `v1.0.0`–`v1.2.0` 看板使用了虚构的 `"Acme Cloud"` 文档字符串、暖新闻纸杂志风版式，还在页面顶部挂了一整条“审计完整性守卫已启用”的宣言横幅——读起来很像 AI 自己写的一篇技术论证，反而离 Ahrefs Site Audit、Google Search Console 和 Screaming Frog 这类真正每天打开的工具很远；也没有正面回答工程师最现实的疑问：**“我把网页贴给 ChatGPT 读 SEO，跟用你这个工具有什么区别？”**
+
+因此在 `v1.3.0` 中我们做了两件彻底的改造：
+
+1. **用 `liyuk.com` 真实公开页面替换假合成数据（`src/demo/real-site-snapshot.ts`）：** 从站内已公开发布的双语文章中抽取 44 个真实 URL（覆盖 Astro Fourfold、Quota Router、Comment 101、送礼提问框架、VLESS + Reality、博客 RAG 检索、技术 SEO 与《AI 能把事情做到 60 分》）和真实的 `public/robots.txt`，再刻意注入 3 个明确的 Staging PR 回归样本（漏掉双向 `en` `hreflang` 回指、68 列超长标题截断、`migrations.csv` 重定向死循环），让巡检结果展示真实可修的问题，而 GSC 遥测与爬虫日志明确标注为示例数据。
+2. **Ahrefs / GSC 左侧栏 5 视图控制台与“为什么不直接问 AI？”正面对照：**
+   - **Site Audit（技术体检）：** 砍掉所有口号式横幅与虚荣 `0–100` 总分，只保留 `Crawled URLs (48)`、`Errors`、`Warnings`、`Notices`、`Hreflang Pairs`、`Sitemap & robots.txt` 六张卡片；问题表按严重度分组并支持展开受影响 URL 与一键复制 HTML/重定向修复代码；内置 **浏览器本地粘贴 / 拖放审计器**，直接粘贴原始 HTML、`robots.txt`、`sitemap.xml` 或 `Queries.csv` 即时校验。
+   - **Search Performance（搜索表现与机会）：** 回归经典的 GSC 4 卡片指标条（`Total Clicks`、`Total Impressions`、`Avg CTR`、`Avg Position`）、12 周点击/展示趋势图，以及 `Striking Distance (Pos 8–20)`、`Low-CTR Title Fixes`、`Cannibalization`、`Content Gaps` 直达筛选，支持中英文 `Queries.csv` 零上传拖入重算。
+   - **AI Crawlers & Citations（AI 爬虫与引用）：** 同屏对照 `robots.txt` 与 CDN HTTP `200 / 403 / 429` 状态码偏差，并将学术状态词替换为 `Verified & Supported`、`Cited Outdated Version`、`Mentioned · No Link`、`Blocked` 等人话标签。
+   - **Experiments & Drops（改版与掉量排查）：** 保留 SRM 卡方阻断、错位发布延迟时间线与六步流量掉量排查清单。
+   - **Why Not Just Ask AI?（为什么不直接问 AI？）：** 用五条具体场景（200 页双向 `hreflang` 图谱、WAF 拦截诚实度、5,000 行 GSC 本站分桶 CTR、CDN `200/403` vs `robots.txt` 对账、CI 退出码与 SRM 卡方门禁）直接给出可点击验证的工程证据。
+
 ## 当前进度、限制与明确不做的边界
 
-当前 `v1.2.0` 已在本地与 GitHub Actions（Node 24）跑通 `23` 项单元测试与集成测试、三目标 `tsc --noEmit` 类型检查、无头 Chromium 交互式端到端验证、`npm pack` 运行时精简打包以及中英双语浏览器本地工作台构建，并打包了只读 `--mcp` stdio 服务（`geo_eval_summary`、`geo_robots_check`、`geo_bot_logs_analyze`、`audit_pages_summary`、`ledger_opportunity_summary`、`experiment_gate_check`）。
+当前 `v1.3.0` 已在本地与 GitHub Actions（Node 24）跑通 `25` 项单元测试与集成测试、三目标 `tsc --noEmit` 类型检查、无头 Chromium 交互式端到端验证（覆盖全部 5 个侧栏视图、Issues 展开、本地 HTML 粘贴审计、EN/ZH `Queries.csv` 拖入及零控制台报错）、`npm pack` 运行时精简打包以及中英双语浏览器本地控制台构建，并打包了只读 `--mcp` stdio 服务（`geo_eval_summary`、`geo_robots_check`、`geo_bot_logs_analyze`、`audit_pages_summary`、`ledger_opportunity_summary`、`experiment_gate_check`）。
 
 真实的限制也写清楚：
 

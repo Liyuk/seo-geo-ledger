@@ -116,7 +116,7 @@ export async function handleMcpRequest(req: JsonRpcRequest): Promise<unknown> {
       capabilities: { tools: {} },
       serverInfo: {
         name: 'seo-geo-ledger-mcp',
-        version: '1.2.0',
+        version: '1.3.0',
       },
     };
   }

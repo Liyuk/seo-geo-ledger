@@ -1,11 +1,16 @@
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { auditMigrationRules, auditPages, parseMigrationCsv } from '../audit/index.ts';
 import {
+  auditMigrationRules,
+  auditPages,
+  buildSiteAuditIssues,
+  parseMigrationCsv,
+} from '../audit/index.ts';
+import {
+  buildIncidentTriagePacket,
   evaluateExperimentProtocol,
   freezeExperimentSpec,
-  buildIncidentTriagePacket,
 } from '../experiments/index.ts';
 import { analyzeBotLogs, evaluateGeoLedger } from '../geo/index.ts';
 import {
@@ -27,9 +32,19 @@ import type {
   IndexingQueueItem,
   LedgerDocument,
 } from '../shared/types.ts';
+import {
+  LIYUK_LLMS_TXT,
+  LIYUK_MIGRATIONS_CSV,
+  LIYUK_ORIGIN,
+  LIYUK_ROBOTS_TXT,
+  REAL_LIYUK_ARTICLES,
+  STAGING_REGRESSION_FIXTURES,
+  type RealSiteArticlePair,
+  type StagingRegressionFixturePair,
+} from './real-site-snapshot.ts';
 
 export const DEMO_SEED = 20261214;
-export const DEMO_ORIGIN = 'https://docs.acme-cloud.example';
+export const DEMO_ORIGIN = LIYUK_ORIGIN;
 
 function createRng(seed: number): () => number {
   let state = seed >>> 0;
@@ -41,9 +56,7 @@ function createRng(seed: number): () => number {
   };
 }
 
-// 1x1 valid PNG (68 bytes) and 1200x630 minimal valid PNG header helper for synthetic OG asset
 function createMinimalPngBuffer(width: number, height: number): Buffer {
-  // Minimal PNG signature + IHDR + IDAT + IEND with exact dimensions for header reader
   const buf = Buffer.alloc(33);
   buf.writeUInt32BE(0x89504e47, 0);
   buf.writeUInt32BE(0x0d0a1a0a, 4);
@@ -56,117 +69,76 @@ function createMinimalPngBuffer(width: number, height: number): Buffer {
   return buf;
 }
 
-interface BilingualTopicSpec {
-  slug: string;
-  zhTitle: string;
-  enTitle: string;
-  zhHeading: string;
-  enHeading: string;
-  zhSummary: string;
-  enSummary: string;
-  zhQueryCore: string;
-  enQueryCore: string;
-  linksTo: string[];
-  recentUseCount: number;
+function escAttr(str: string): string {
+  return str
+    .replace(/&/gu, '&amp;')
+    .replace(/"/gu, '&quot;')
+    .replace(/</gu, '&lt;')
+    .replace(/>/gu, '&gt;');
 }
-
-const TOPICS: BilingualTopicSpec[] = [
-  { slug: 'rate-limits', zhTitle: 'API 限流与配额控制指南', enTitle: 'API Rate Limits & Quota Guide', zhHeading: '限流策略与 429 重试', enHeading: 'Rate Limit Policies and 429 Retries', zhSummary: '说明 API 网关限流窗口、429 Retry-After 头部与令牌桶配额重置规则。', enSummary: 'Explains token-bucket rate limit windows, 429 Retry-After headers, and quota resets.', zhQueryCore: 'api 限流 429', enQueryCore: 'api rate limit 429', linksTo: ['/docs/retry-backoff/', '/docs/gateway-errors/'], recentUseCount: 412 },
-  { slug: 'webhook-signatures', zhTitle: 'Webhook 签名校验与防重放', enTitle: 'Webhook Signature Verification', zhHeading: 'HMAC-SHA256 签名验证步骤', enHeading: 'HMAC-SHA256 Verification Steps', zhSummary: 'v3.2 及以上必须使用 X-Acme-Signature HMAC-SHA256 与 300 秒时间戳窗口校验，已废弃 SHA-1。', enSummary: 'Use X-Acme-Signature HMAC-SHA256 with a 300s timestamp window in v3.2+; SHA-1 is deprecated.', zhQueryCore: 'webhook 签名校验', enQueryCore: 'webhook signature verification', linksTo: ['/docs/api-keys/', '/docs/gateway-errors/'], recentUseCount: 358 },
-  { slug: 'oauth-pkce', zhTitle: 'OAuth 2.1 PKCE 授权接入', enTitle: 'OAuth 2.1 PKCE Integration', zhHeading: 'PKCE code_verifier 与错误码', enHeading: 'PKCE code_verifier and Error Codes', zhSummary: '配置 S256 code_challenge、回调 URL 白名单及 invalid_grant 排错步骤。', enSummary: 'Configure S256 code_challenge, redirect URI allowlists, and invalid_grant troubleshooting.', zhQueryCore: 'oauth pkce 接入', enQueryCore: 'oauth pkce setup', linksTo: ['/docs/sso-saml/', '/docs/api-keys/'], recentUseCount: 294 },
-  { slug: 'retry-backoff', zhTitle: '指数退避与幂等键设计', enTitle: 'Exponential Backoff & Idempotency', zhHeading: 'Idempotency-Key 与抖动重试', enHeading: 'Idempotency-Key and Jitter Retries', zhSummary: '面向支付与异步任务的幂等键缓存语义、抖动退避间隔与死信隔离。', enSummary: 'Idempotency key caching semantics, jittered backoff intervals, and dead-letter isolation.', zhQueryCore: '幂等键 重试退避', enQueryCore: 'idempotency key retry backoff', linksTo: ['/docs/rate-limits/', '/docs/async-queues/'], recentUseCount: 276 },
-  { slug: 'gateway-errors', zhTitle: '网关常见错误码排查手册', enTitle: 'Gateway Error Codes Reference', zhHeading: '502/504 与上游超时定位', enHeading: 'Diagnosing 502 and 504 Timeouts', zhSummary: '区分客户端 4xx、限流 429 与上游连接重置 502/504 的排查清单。', enSummary: 'Triage checklist separating client 4xx, 429 throttling, and upstream 502/504 resets.', zhQueryCore: '网关 502 超时排查', enQueryCore: 'gateway 502 timeout fix', linksTo: ['/docs/rate-limits/'], recentUseCount: 319 },
-  { slug: 'connection-pooling', zhTitle: '数据库连接池与长连接调优', enTitle: 'Database Connection Pooling Guide', zhHeading: '连接数上限与事务池模式', enHeading: 'Pool Sizing and Transaction Mode', zhSummary: '无服务器环境下使用事务池模式避免连接耗尽与空闲超时。', enSummary: 'Use transaction pooling in serverless runtimes to prevent connection exhaustion.', zhQueryCore: '数据库连接池 调优', enQueryCore: 'database connection pooling', linksTo: ['/docs/serverless-runtime/'], recentUseCount: 245 },
-  { slug: 'sso-saml', zhTitle: '企业级 SAML 2.0 单点登录', enTitle: 'Enterprise SAML 2.0 SSO Setup', zhHeading: 'IdP 元数据与角色映射', enHeading: 'IdP Metadata and Role Mapping', zhSummary: '配置 Okta/Entra SAML 断言属性、证书轮换与 JIT 账号开通。', enSummary: 'Configure Okta/Entra SAML assertions, certificate rotation, and JIT provisioning.', zhQueryCore: 'saml 单点登录 配置', enQueryCore: 'saml sso configuration', linksTo: ['/docs/oauth-pkce/'], recentUseCount: 184 },
-  { slug: 'api-keys', zhTitle: 'API 密钥轮换与最小权限', enTitle: 'API Key Rotation & Scopes', zhHeading: '双密钥平滑轮换流程', enHeading: 'Zero-Downtime Key Rotation', zhSummary: '支持双活密钥并存、作用域限制、IP 白名单与泄露吊销流程。', enSummary: 'Dual active keys, least-privilege scopes, IP allowlists, and emergency revocation.', zhQueryCore: 'api key 轮换', enQueryCore: 'api key rotation', linksTo: ['/docs/webhook-signatures/'], recentUseCount: 263 },
-  { slug: 'sdk-typescript', zhTitle: 'TypeScript SDK v4 迁移指南', enTitle: 'TypeScript SDK v4 Migration', zhHeading: 'ESM 原生包与流式响应变更', enHeading: 'Native ESM and Streaming Changes', zhSummary: '从 v3 CJS 迁移到 v4 Node 24 原生 ESM、AbortSignal 超时与强类型错误。', enSummary: 'Migrate from v3 CJS to v4 Node 24 native ESM, AbortSignal timeouts, and typed errors.', zhQueryCore: 'typescript sdk 迁移', enQueryCore: 'typescript sdk v4 migration', linksTo: ['/docs/streaming-sse/'], recentUseCount: 210 },
-  { slug: 'streaming-sse', zhTitle: 'SSE 流式输出与断线续传', enTitle: 'SSE Streaming & Resume Tokens', zhHeading: 'Last-Event-ID 续传机制', enHeading: 'Last-Event-ID Stream Resume', zhSummary: '保障代理缓冲关闭、心跳保活帧与客户端断线重连后的事件连续性。', enSummary: 'Disable proxy buffering, emit keepalive frames, and resume streams with Last-Event-ID.', zhQueryCore: 'sse 流式 断线重连', enQueryCore: 'sse streaming reconnect', linksTo: ['/docs/sdk-typescript/'], recentUseCount: 196 },
-  { slug: 'async-queues', zhTitle: '异步任务队列与死信重试', enTitle: 'Async Job Queues & Dead Letters', zhHeading: '租约超时与死信重放', enHeading: 'Visibility Timeout and DLQ Replay', zhSummary: '处理队列积压、租约到期重投、指数退避与死信队列人工重放。', enSummary: 'Handle queue backlog, visibility timeouts, exponential backoff, and DLQ replay.', zhQueryCore: '异步队列 死信重试', enQueryCore: 'async queue dead letter', linksTo: ['/docs/retry-backoff/'], recentUseCount: 162 },
-  { slug: 'serverless-runtime', zhTitle: '边缘无服务器函数冷启动优化', enTitle: 'Edge Serverless Cold Start Tuning', zhHeading: '连接复用与包体积裁剪', enHeading: 'Bundle Trimming and Connection Reuse', zhSummary: '将边缘函数冷启动 P95 控制在 45ms 以内的依赖裁剪与 TLS 会话复用方案。', enSummary: 'Keep edge P95 cold starts under 45ms via dependency trimming and TLS session reuse.', zhQueryCore: '边缘函数 冷启动 优化', enQueryCore: 'edge serverless cold start', linksTo: ['/docs/connection-pooling/'], recentUseCount: 148 },
-  { slug: 'edge-caching', zhTitle: 'CDN 边缘缓存与 Vary 策略', enTitle: 'Edge CDN Caching & Vary Rules', zhHeading: 'Surrogate-Key 主动失效', enHeading: 'Surrogate-Key Cache Purging', zhSummary: '按语言与版本隔离缓存键，避免实验分流跨组串味与旧页面滞留。', enSummary: 'Isolate cache keys by locale and release version to prevent split-test cache leaks.', zhQueryCore: 'cdn 缓存 vary 隔离', enQueryCore: 'cdn cache vary key', linksTo: ['/docs/rate-limits/'], recentUseCount: 175 },
-  { slug: 'audit-logs', zhTitle: '安全审计日志导出与保留', enTitle: 'Security Audit Log Streaming', zhHeading: 'SIEM 实时推送与不可变签名', enHeading: 'SIEM Streaming and Log Integrity', zhSummary: '将管理操作、密钥变更与权限审计事件实时导出到 S3 或 SIEM。', enSummary: 'Stream admin, key-rotation, and RBAC events to S3 or SIEM with SHA-256 manifests.', zhQueryCore: '审计日志 导出', enQueryCore: 'audit log export', linksTo: ['/docs/sso-saml/'], recentUseCount: 132 },
-  { slug: 'custom-domains', zhTitle: '自定义域名与 TLS 证书托管', enTitle: 'Custom Domains & Managed TLS', zhHeading: 'CNAME 校验与 CAA 记录排错', enHeading: 'CNAME Verification and CAA Records', zhSummary: '自动化 ACME 证书签发、CAA 授权记录检查与 HSTS 预加载边界。', enSummary: 'Automated ACME issuance, CAA record checks, and HSTS preload boundaries.', zhQueryCore: '自定义域名 tls 证书', enQueryCore: 'custom domain tls certificate', linksTo: ['/docs/edge-caching/'], recentUseCount: 118 },
-  { slug: 'billing-quotas', zhTitle: '用量计量与配额告警阈值', enTitle: 'Usage Metering & Quota Alerts', zhHeading: '并发与月度配额对账', enHeading: 'Concurrency vs Monthly Quota Math', zhSummary: '说明超额软限制、Webhook 配额预警与按小时聚合的计费延迟口径。', enSummary: 'Explains soft overage limits, quota alert webhooks, and hourly metering lag.', zhQueryCore: '用量计量 配额告警', enQueryCore: 'usage metering quota alerts', linksTo: ['/docs/rate-limits/'], recentUseCount: 109 },
-  { slug: 'multi-region', zhTitle: '多活区域路由与故障切换', enTitle: 'Multi-Region Routing & Failover', zhHeading: '主从切换与数据驻留边界', enHeading: 'Active-Active Failover and Residency', zhSummary: '按 EU/US 数据驻留策略路由请求并避免跨区写入产生时钟冲突。', enSummary: 'Route traffic by EU/US residency rules with automatic health-checked failover.', zhQueryCore: '多区域 故障切换', enQueryCore: 'multi region failover', linksTo: ['/docs/gateway-errors/'], recentUseCount: 141 },
-  { slug: 'cli-reference', zhTitle: 'CLI 命令行工具与 JSON 输出', enTitle: 'CLI Reference & JSON Automation', zhHeading: 'CI 退出码与管道脚本示例', enHeading: 'CI Exit Codes and JSON Piping', zhSummary: '在 GitHub Actions 中调用零依赖 CLI 执行校验、快照与退出码门禁。', enSummary: 'Run zero-dependency CLI gates in GitHub Actions with deterministic exit codes.', zhQueryCore: 'cli 自动化 退出码', enQueryCore: 'cli exit codes automation', linksTo: ['/docs/sdk-typescript/'], recentUseCount: 165 },
-  { slug: 'terraform-provider', zhTitle: 'Terraform IaC 资源编排', enTitle: 'Terraform Provider Configuration', zhHeading: '状态锁定与漂移检测', enHeading: 'State Locking and Drift Detection', zhSummary: '使用 Terraform 管理路由规则、配额策略与环境密钥而不触发重建停机。', enSummary: 'Manage routing rules, quotas, and environment bindings safely with Terraform.', zhQueryCore: 'terraform 编排 配置', enQueryCore: 'terraform provider setup', linksTo: ['/docs/cli-reference/'], recentUseCount: 92 },
-  { slug: 'observability-otel', zhTitle: 'OpenTelemetry 链路追踪接入', enTitle: 'OpenTelemetry Tracing Setup', zhHeading: 'W3C traceparent 透传约定', enHeading: 'W3C traceparent Propagation', zhSummary: '把网关请求 ID 与业务 Span 串联，定位慢请求是 TLS、限流还是上游。', enSummary: 'Propagate W3C traceparent headers to isolate TLS, throttling, and upstream latency.', zhQueryCore: 'opentelemetry 链路追踪', enQueryCore: 'opentelemetry tracing setup', linksTo: ['/docs/gateway-errors/'], recentUseCount: 154 },
-  { slug: 'schema-validation', zhTitle: '请求体 JSON Schema 强校验', enTitle: 'Strict JSON Schema Validation', zhHeading: 'Draft 2020-12 拒绝未知字段', enHeading: 'Rejecting Unknown Fields at Edge', zhSummary: '在网关边缘执行 Draft 2020-12 Schema 校验并返回结构化字段错误。', enSummary: 'Enforce Draft 2020-12 schema checks at the edge with structured field errors.', zhQueryCore: 'json schema 校验', enQueryCore: 'json schema validation edge', linksTo: ['/docs/sdk-typescript/'], recentUseCount: 87 },
-  { slug: 'sla-pricing', zhTitle: '企业版 SLA 与专享部署咨询', enTitle: 'Enterprise SLA & Dedicated Hosting', zhHeading: '99.99% 可用性条款与支持方案', enHeading: '99.99% SLA Terms and Architecture Review', zhSummary: '企业私有 VPC 接入、专属技术支持与年度采购架构咨询说明。', enSummary: 'Dedicated VPC deployment, 99.99% uptime SLA, and enterprise architecture consulting.', zhQueryCore: '企业版 sla 咨询', enQueryCore: 'enterprise sla consulting', linksTo: ['/docs/multi-region/'], recentUseCount: 64 },
-  { slug: 'deprecation-policy', zhTitle: 'API 版本弃用与迁移窗口规则', enTitle: 'API Versioning & Deprecation Policy', zhHeading: '12 个月支持周期与 Sunset 头', enHeading: '12-Month Support & Sunset Headers', zhSummary: '每次破坏性变更至少提供 12 个月 Sunset 通知期和一对一迁移指南。', enSummary: 'Minimum 12-month Sunset notice and 1:1 migration guides for breaking API changes.', zhQueryCore: 'api 版本 弃用策略', enQueryCore: 'api deprecation sunset policy', linksTo: ['/docs/sdk-typescript/'], recentUseCount: 73 },
-  { slug: 'internal-search', zhTitle: '站内文档检索调试页（不索引）', enTitle: 'Internal Docs Search Debug (Noindex)', zhHeading: '仅内部调试使用的检索状态视图', enHeading: 'Internal Search Debug View', zhSummary: '供内部排查索引延迟与分面过滤的调试页面，配置了 noindex。', enSummary: 'Internal facet and query debug route marked noindex.', zhQueryCore: '内部检索调试', enQueryCore: 'internal search debug', linksTo: [], recentUseCount: 0 },
-];
 
 function buildHtmlPage(opts: {
   origin: string;
-  route: string;
   lang: string;
   title: string;
-  ogTitle?: string;
+  seoTitle: string;
   description: string;
   heading: string;
   bodyHtml: string;
   canonical: string;
   alternates: Record<string, string>;
-  noindex?: boolean;
+  publishedAt: string;
   ogImage?: string;
-  ogWidth?: number;
-  ogHeight?: number;
-  omitH1?: boolean;
-  omitJsonLd?: boolean;
-  omitBodyText?: boolean;
 }): string {
   const altTags = Object.entries(opts.alternates)
-    .map(([hl, href]) => `<link rel="alternate" hreflang="${hl}" href="${href}">`)
+    .map(([hl, href]) => `<link rel="alternate" hreflang="${escAttr(hl)}" href="${escAttr(href)}">`)
     .join('\n  ');
-  const jsonLd = opts.omitJsonLd
-    ? ''
-    : `<script type="application/ld+json">${JSON.stringify({
-        '@context': 'https://schema.org',
-        '@graph': [
-          { '@type': 'WebSite', '@id': `${opts.origin}/#website`, url: `${opts.origin}/` },
-          {
-            '@type': 'WebPage',
-            '@id': `${opts.canonical}#webpage`,
-            url: opts.canonical,
-            inLanguage: opts.lang,
-            name: opts.title,
-          },
-          {
-            '@type': 'TechArticle',
-            '@id': `${opts.canonical}#article`,
-            url: opts.canonical,
-            inLanguage: opts.lang,
-            headline: opts.title,
-            datePublished: '2026-10-01',
-          },
-        ],
-      })}</script>`;
+  const jsonLd = `<script type="application/ld+json">${JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'WebSite', '@id': `${opts.origin}/#website`, url: `${opts.origin}/` },
+      {
+        '@type': 'WebPage',
+        '@id': `${opts.canonical}#webpage`,
+        url: opts.canonical,
+        inLanguage: opts.lang,
+        name: opts.seoTitle,
+      },
+      {
+        '@type': 'TechArticle',
+        '@id': `${opts.canonical}#article`,
+        url: opts.canonical,
+        inLanguage: opts.lang,
+        headline: opts.title,
+        datePublished: opts.publishedAt,
+      },
+    ],
+  })}</script>`;
 
   const ogImg = opts.ogImage ?? `${opts.origin}/og/default-card.png`;
   return `<!doctype html>
-<html lang="${opts.lang}">
+<html lang="${escAttr(opts.lang)}">
 <head>
   <meta charset="utf-8">
-  <title>${opts.title}</title>
-  <meta name="description" content="${opts.description}">
-  ${opts.noindex ? '<meta name="robots" content="noindex, nofollow">' : '<meta name="robots" content="index, follow">'}
-  <link rel="canonical" href="${opts.canonical}">
+  <title>${escAttr(opts.seoTitle)}</title>
+  <meta name="description" content="${escAttr(opts.description)}">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="${escAttr(opts.canonical)}">
   ${altTags}
   <meta property="og:type" content="article">
-  <meta property="og:title" content="${opts.ogTitle ?? opts.title}">
-  <meta property="og:description" content="${opts.description}">
-  <meta property="og:url" content="${opts.canonical}">
-  <meta property="og:image" content="${ogImg}">
-  <meta property="og:image:width" content="${opts.ogWidth ?? 1200}">
-  <meta property="og:image:height" content="${opts.ogHeight ?? 630}">
+  <meta property="og:title" content="${escAttr(opts.seoTitle)}">
+  <meta property="og:description" content="${escAttr(opts.description)}">
+  <meta property="og:url" content="${escAttr(opts.canonical)}">
+  <meta property="og:image" content="${escAttr(ogImg)}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   ${jsonLd}
 </head>
 <body>
   <main>
-    ${opts.omitH1 ? '' : `<h1>${opts.heading}</h1>`}
-    ${opts.omitBodyText ? '<div id="root"></div>' : opts.bodyHtml}
+    <h1>${escAttr(opts.heading)}</h1>
+    ${opts.bodyHtml}
   </main>
 </body>
 </html>`;
@@ -174,12 +146,18 @@ function buildHtmlPage(opts: {
 
 export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
   const rng = createRng(DEMO_SEED);
-  const origin = DEMO_ORIGIN;
+  const origin = LIYUK_ORIGIN;
 
   // -------------------------------------------------------------------------
-  // 1. Build real 48 bilingual HTML pages in temp dir & run real auditPages()
+  // 1. Build 44 real public liyuk.com pages + 4 staging PR fixture pages = 48
+  //    and run real auditPages() + auditMigrationRules() + buildSiteAuditIssues()
   // -------------------------------------------------------------------------
-  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'sgl-demo-dist-'));
+  const allPairs: (RealSiteArticlePair | StagingRegressionFixturePair)[] = [
+    ...REAL_LIYUK_ARTICLES,
+    ...STAGING_REGRESSION_FIXTURES,
+  ];
+
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'sgl-liyuk-dist-'));
   const documents: LedgerDocument[] = [];
   let contractReport;
   try {
@@ -188,107 +166,104 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
 
     const sitemapRoutes: string[] = [];
 
-    for (let i = 0; i < TOPICS.length; i += 1) {
-      const topic = TOPICS[i]!;
-      const isNoindexTopic = topic.slug === 'internal-search';
-      const zhRoute = topic.slug === 'sla-pricing' ? `/consulting/${topic.slug}/` : `/docs/${topic.slug}/`;
-      const enRoute = topic.slug === 'sla-pricing' ? `/en/consulting/${topic.slug}/` : `/en/docs/${topic.slug}/`;
+    for (let i = 0; i < allPairs.length; i += 1) {
+      const pair = allPairs[i]!;
+      const zhCanonical = `${origin}${pair.zhRoute}`;
+      const enCanonical = `${origin}${pair.enRoute}`;
 
-      const zhCanonical = `${origin}${zhRoute}`;
-      const enCanonical = `${origin}${enRoute}`;
+      const isMissingReciprocalEn =
+        pair.isFixture === true && pair.fixtureKind === 'missing-reciprocal-en-hreflang';
 
-      // Deliberately inject 4 realistic contract defects so Tab 3 demonstrates real audit catches!
-      const isOverBudgetZh = topic.slug === 'serverless-runtime';
-      const isBrokenHreflangEn = topic.slug === 'multi-region';
-      const isEmptyShellEn = topic.slug === 'schema-validation';
-      const isNoindexSitemapLeakEn = topic.slug === 'internal-search';
-
-      const zhTitle = isOverBudgetZh
-        ? '边缘无服务器函数冷启动与全链路依赖裁剪调优终极实战手册（2026完整版）'
-        : topic.zhTitle;
-      const zhLinksHtml = topic.linksTo
+      const zhLinksHtml = pair.linksTo
         .map((l) => `<a href="${origin}${l}">${l}</a>`)
         .join(' ');
-      const enLinksHtml = topic.linksTo
+      const enLinksHtml = pair.linksTo
         .map((l) => `<a href="${origin}/en${l}">/en${l}</a>`)
         .join(' ');
-      // Mention a neighbor topic's exact query core without linking to it on ~8 pages so linkOpp > 0
-      const unlinkedNeighbor = TOPICS[(i + 7) % 22]!;
-      const extraEnMention = i % 3 === 0 ? ` Teams debugging ${unlinkedNeighbor.enQueryCore} often align proxy retries first.` : '';
-      const extraZhMention = i % 3 === 0 ? ` 在处理 ${unlinkedNeighbor.zhQueryCore} 时也建议先核对网关超时。` : '';
+
+      const neighbor = REAL_LIYUK_ARTICLES[(i + 5) % REAL_LIYUK_ARTICLES.length]!;
+      const extraZhMention =
+        !pair.isFixture && i % 3 === 0
+          ? ` 相关延伸话题也常涉及「${neighbor.zh.primaryQuery}」。`
+          : '';
+      const extraEnMention =
+        !pair.isFixture && i % 3 === 0
+          ? ` Readers exploring ${neighbor.en.primaryQuery} also compare this workflow.`
+          : '';
+
+      const zhAlternates: Record<string, string> = isMissingReciprocalEn
+        ? { 'zh-CN': zhCanonical, 'x-default': zhCanonical } // Intentionally omits en backlink!
+        : { 'zh-CN': zhCanonical, en: enCanonical, 'x-default': zhCanonical };
+
+      const enAlternates: Record<string, string> = {
+        'zh-CN': zhCanonical,
+        en: enCanonical,
+        'x-default': zhCanonical,
+      };
 
       const zhHtml = buildHtmlPage({
         origin,
-        route: zhRoute,
         lang: 'zh-CN',
-        title: zhTitle,
-        description: topic.zhSummary,
-        heading: topic.zhHeading,
+        title: pair.zh.title,
+        seoTitle: pair.zh.seoTitle,
+        description: pair.zh.description,
+        heading: pair.zh.title,
         canonical: zhCanonical,
-        alternates: {
-          'zh-CN': zhCanonical,
-          en: enCanonical,
-          'x-default': zhCanonical,
-        },
-        noindex: isNoindexTopic,
-        bodyHtml: `<h2>${topic.zhHeading}</h2><p>${topic.zhSummary}</p><p>核心检索边界覆盖 ${topic.zhQueryCore}，确保文档事实与版本保持一致。${extraZhMention} 相关参考：${zhLinksHtml}</p>`,
+        alternates: zhAlternates,
+        publishedAt: pair.zh.publishedAt,
+        bodyHtml: `<p>${escAttr(pair.zh.description)}</p><p>${escAttr(pair.zh.snippet)}${escAttr(extraZhMention)}</p><p>参考：${zhLinksHtml} · 字数约 ${pair.zh.wordCount}</p>`,
       });
 
       const enHtml = buildHtmlPage({
         origin,
-        route: enRoute,
         lang: 'en',
-        title: topic.enTitle,
-        description: topic.enSummary,
-        heading: topic.enHeading,
+        title: pair.en.title,
+        seoTitle: pair.en.seoTitle,
+        description: pair.en.description,
+        heading: pair.en.title,
         canonical: enCanonical,
-        alternates: isBrokenHreflangEn
-          ? { en: enCanonical, 'x-default': zhCanonical } // Missing zh-CN back-link!
-          : { 'zh-CN': zhCanonical, en: enCanonical, 'x-default': zhCanonical },
-        noindex: isNoindexTopic,
-        omitBodyText: isEmptyShellEn,
-        omitH1: isEmptyShellEn,
-        bodyHtml: `<h2>${topic.enHeading}</h2><p>${topic.enSummary}</p><p>Covers ${topic.enQueryCore} with verifiable steps and version boundaries.${extraEnMention} See also: ${enLinksHtml}</p>`,
+        alternates: enAlternates,
+        publishedAt: pair.en.publishedAt,
+        bodyHtml: `<p>${escAttr(pair.en.description)}</p><p>${escAttr(pair.en.snippet)}${escAttr(extraEnMention)}</p><p>Related: ${enLinksHtml} · ~${pair.en.wordCount} words</p>`,
       });
 
-      const zhFile = path.join(tempDir, zhRoute.slice(1), 'index.html');
-      const enFile = path.join(tempDir, enRoute.slice(1), 'index.html');
+      const zhFile = path.join(tempDir, pair.zhRoute.slice(1), 'index.html');
+      const enFile = path.join(tempDir, pair.enRoute.slice(1), 'index.html');
       await mkdir(path.dirname(zhFile), { recursive: true });
       await mkdir(path.dirname(enFile), { recursive: true });
       await writeFile(zhFile, zhHtml);
       await writeFile(enFile, enHtml);
 
-      if (!isNoindexTopic) {
-        sitemapRoutes.push(zhCanonical, enCanonical);
-      } else if (isNoindexSitemapLeakEn) {
-        // Intentional bug caught by Page Contract Gate: noindex page leaked into sitemap!
-        sitemapRoutes.push(enCanonical);
-      }
+      sitemapRoutes.push(zhCanonical, enCanonical);
 
-      if (!isNoindexTopic) {
+      if (!pair.isFixture) {
         documents.push({
-          url: zhRoute,
+          url: pair.zhRoute,
           locale: 'zh-CN',
-          title: zhTitle,
-          description: topic.zhSummary,
-          keywords: [topic.zhQueryCore],
-          links: topic.linksTo,
-          excerpts: [`# ${topic.zhHeading}\n\n${topic.zhSummary}\n\n覆盖 ${topic.zhQueryCore}${extraZhMention}`],
+          title: pair.zh.title,
+          description: pair.zh.description,
+          keywords: [pair.zh.primaryQuery, ...pair.zh.relatedQueries],
+          links: pair.linksTo,
+          excerpts: [
+            `# ${pair.zh.title}\n\n${pair.zh.description}\n\n${pair.zh.snippet}${extraZhMention}`,
+          ],
           isStaticPage: true,
-          recentUseCount: topic.recentUseCount,
-          owner: 'docs-platform',
+          recentUseCount: Math.max(40, Math.round(pair.zh.wordCount / 25)),
+          owner: 'liyuk',
         });
         documents.push({
-          url: enRoute,
+          url: pair.enRoute,
           locale: 'en',
-          title: topic.enTitle,
-          description: topic.enSummary,
-          keywords: [topic.enQueryCore],
-          links: topic.linksTo.map((l) => `/en${l}`),
-          excerpts: [`# ${topic.enHeading}\n\n${topic.enSummary}\n\nCovers ${topic.enQueryCore}${extraEnMention}`],
+          title: pair.en.title,
+          description: pair.en.description,
+          keywords: [pair.en.primaryQuery, ...pair.en.relatedQueries],
+          links: pair.linksTo.map((l) => `/en${l}`),
+          excerpts: [
+            `# ${pair.en.title}\n\n${pair.en.description}\n\n${pair.en.snippet}${extraEnMention}`,
+          ],
           isStaticPage: true,
-          recentUseCount: Math.round(topic.recentUseCount * 1.15),
-          owner: 'docs-platform',
+          recentUseCount: Math.max(40, Math.round(pair.en.wordCount / 10)),
+          owner: 'liyuk',
         });
       }
     }
@@ -297,58 +272,8 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
       .map((u) => `  <url><loc>${u}</loc></url>`)
       .join('\n')}\n</urlset>\n`;
     await writeFile(path.join(tempDir, 'sitemap-0.xml'), sitemapXml);
-
-    const robotsTxt = [
-      'User-agent: Googlebot',
-      'Allow: /docs/',
-      'Allow: /en/docs/',
-      '',
-      'User-agent: Google-Extended',
-      'Disallow: /',
-      '',
-      'User-agent: OAI-SearchBot',
-      'Allow: /docs/',
-      'Allow: /en/docs/',
-      '',
-      'User-agent: GPTBot',
-      'Disallow: /',
-      '',
-      'User-agent: PerplexityBot',
-      'Allow: /docs/',
-      'Allow: /en/docs/',
-      '',
-      'User-agent: Claude-SearchBot',
-      'Allow: /docs/',
-      'Disallow: /enterprise/',
-      '',
-      'User-agent: ClaudeBot',
-      'Disallow: /',
-      '',
-      'User-agent: *',
-      'Allow: /',
-      'Disallow: /internal-search/',
-      `Sitemap: ${origin}/sitemap-index.xml`,
-      '',
-    ].join('\n');
-    await writeFile(path.join(tempDir, 'robots.txt'), robotsTxt);
-
-    const llmsTxt = [
-      '# Acme Cloud Documentation (Optional Navigation Index)',
-      '',
-      '## Core Guides',
-      `- [API Rate Limits](${origin}/en/docs/rate-limits/)`,
-      `- [Webhook Signatures](${origin}/en/docs/webhook-signatures/)`,
-      `- [OAuth 2.1 PKCE](${origin}/en/docs/oauth-pkce/)`,
-      `- [API 限流指南](/docs/rate-limits/)`,
-      `- [Webhook 签名校验](/docs/webhook-signatures/)`,
-      '',
-      '## Hygiene Cases Caught by Validator',
-      `- [Retry Backoff (missing trailing slash)](${origin}/en/docs/retry-backoff)`,
-      `- [Internal Search Debug (noindex)](${origin}/docs/internal-search/)`,
-      `- [Retired Legacy FAQ (dead link)](${origin}/en/docs/v1-legacy-faq/)`,
-      '',
-    ].join('\n');
-    await writeFile(path.join(tempDir, 'llms.txt'), llmsTxt);
+    await writeFile(path.join(tempDir, 'robots.txt'), LIYUK_ROBOTS_TXT);
+    await writeFile(path.join(tempDir, 'llms.txt'), LIYUK_LLMS_TXT);
 
     contractReport = await auditPages({
       distDir: tempDir,
@@ -363,63 +288,31 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
     await rm(tempDir, { recursive: true, force: true });
   }
 
-  // Normalize file paths in contractReport so no tmp path leaks into docs
-  contractReport.distDir = 'demo-build/dist';
+  contractReport.distDir = 'liyuk.com/dist';
   for (const p of contractReport.pages) {
     p.file = `dist${p.route}index.html`;
   }
 
-  // -------------------------------------------------------------------------
-  // 2. 301 Migration CSV Audit (14 rules: 12 clean, 1 chain, 1 canonical conflict)
-  // -------------------------------------------------------------------------
-  const migrationCsv = [
-    'old_url,new_url,action,reason,canonical_target,owner,test_case,rollback_note',
-    '/v2/rate-limiting,/docs/rate-limits/,redirect_301,Unified v3 docs path,/docs/rate-limits/,platform-eng,curl -I 301 -> 200,Revert edge worker route map',
-    '/v2/webhooks-security,/docs/webhook-signatures/,redirect_301,Merged security guide,/docs/webhook-signatures/,security-eng,curl -I 301 -> 200,Restore v2 route alias',
-    '/v2/oauth-flow,/docs/oauth-pkce/,redirect_301,Updated OAuth 2.1 PKCE,/docs/oauth-pkce/,auth-eng,curl -I 301 -> 200,Restore v2 route alias',
-    '/v2/idempotency,/docs/retry-backoff/,redirect_301,Consolidated retry spec,/docs/retry-backoff/,platform-eng,curl -I 301 -> 200,Restore v2 route alias',
-    '/v2/502-errors,/docs/gateway-errors/,redirect_301,Error catalog consolidation,/docs/gateway-errors/,sre-team,curl -I 301 -> 200,Restore v2 route alias',
-    '/v2/pg-pool,/docs/connection-pooling/,redirect_301,Database guide move,/docs/connection-pooling/,data-eng,curl -I 301 -> 200,Restore v2 route alias',
-    '/v2/saml,/docs/sso-saml/,redirect_308,Permanent SSO route,/docs/sso-saml/,auth-eng,curl -I 308 -> 200,Revert 308 edge rule',
-    '/v2/keys,/docs/api-keys/,redirect_301,Key management path,/docs/api-keys/,security-eng,curl -I 301 -> 200,Restore v2 route alias',
-    '/v2/sdk-js,/docs/sdk-typescript/,redirect_301,JS to TS SDK docs,/docs/sdk-typescript/,dx-team,curl -I 301 -> 200,Restore v2 route alias',
-    '/v2/sse,/docs/streaming-sse/,redirect_301,Streaming path cleanup,/docs/streaming-sse/,dx-team,curl -I 301 -> 200,Restore v2 route alias',
-    '/v2/legacy-xml-soap,,gone_410,Retired SOAP endpoint; no equivalent,,platform-eng,curl -I returns 410,Re-enable archive static page',
-    '/v2/old-sla,/consulting/sla-pricing/,redirect_301,Moved to consulting SLA,/consulting/sla-pricing/,revops,curl -I 301 -> 200,Restore old SLA static page',
-    // Defect 1: 2-hop chain (/v1/limits -> /v2/rate-limiting -> /docs/rate-limits/)
-    '/v1/limits,/v2/rate-limiting,redirect_301,Legacy v1 pointer left chained,/v2/rate-limiting,platform-eng,Pending chain flatten,Flatten directly to /docs/rate-limits/',
-    // Defect 2: canonical conflict (canonical points to /docs/rate-limits/ instead of /docs/billing-quotas/)
-    '/v2/quotas,/docs/billing-quotas/,redirect_301,Billing quotas migration,/docs/rate-limits/,billing-eng,Canonical mismatch detected,Update canonical_target to /docs/billing-quotas/',
-  ].join('\n');
   const migrationReport = auditMigrationRules(
-    parseMigrationCsv(migrationCsv),
+    parseMigrationCsv(LIYUK_MIGRATIONS_CSV),
     contractReport,
   );
 
+  const siteAuditIssues = buildSiteAuditIssues({
+    contractReport,
+    migrationReport,
+  });
+
   // -------------------------------------------------------------------------
-  // 3. 180 GSC Queries across 12 weeks + Segregated GenAI Aggregate Rows
+  // 2. 180 Realistic Bilingual GSC Queries for liyuk.com + GenAI Aggregates
+  //    (Explicitly tagged as sample telemetry until real Queries.csv is dropped)
   // -------------------------------------------------------------------------
   const webRows: GscRow[] = [];
-  const baseMonday = new Date('2026-09-21T00:00:00Z'); // 12 weeks: W39 .. W50
+  const baseMonday = new Date('2026-09-21T00:00:00Z');
   const weekDates = Array.from({ length: 12 }, (_, w) => {
     const d = new Date(baseMonday.getTime() + w * 7 * 86_400_000);
     return d.toISOString().slice(0, 10);
   });
-
-  // Distinct domain qualifiers ensure all 180 queries preserve distinct query cores!
-  const enSubQualifiers = [
-    'token header checklist',
-    'production timeout spec',
-    'sdk v4 middleware',
-    'edge worker policy',
-    'cli debug trace',
-  ];
-  const zhSubQualifiers = [
-    '生产环境参数',
-    '边缘节点策略',
-    '网关校验规范',
-    '版本兼容说明',
-  ];
 
   const querySpecs: {
     query: string;
@@ -428,13 +321,20 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
     pattern: 'healthy' | 'sprint' | 'low-ctr' | 'declining' | 'new' | 'cannibal' | 'gap';
   }[] = [];
 
-  for (let i = 0; i < 22; i += 1) {
-    const t = TOPICS[i]!;
-    const enRoute = t.slug === 'sla-pricing' ? `/en/consulting/${t.slug}/` : `/en/docs/${t.slug}/`;
-    const zhRoute = t.slug === 'sla-pricing' ? `/consulting/${t.slug}/` : `/docs/${t.slug}/`;
-    for (let m = 0; m < 4; m += 1) {
-      const mod = m === 0 ? 'how to fix' : enSubQualifiers[(i + m) % enSubQualifiers.length]!;
-      const qStr = m === 0 ? `${t.enQueryCore} ${mod}` : `${t.enQueryCore} ${mod} ${m}`;
+  for (let i = 0; i < REAL_LIYUK_ARTICLES.length; i += 1) {
+    const pair = REAL_LIYUK_ARTICLES[i]!;
+    const enCandidates = [
+      pair.en.primaryQuery,
+      ...pair.en.relatedQueries,
+      `${pair.en.primaryQuery} architecture`,
+    ].slice(0, 4);
+    const zhCandidates = [
+      pair.zh.primaryQuery,
+      ...pair.zh.relatedQueries,
+      `${pair.zh.primaryQuery} 实践`,
+    ].slice(0, 4);
+
+    enCandidates.forEach((qStr, m) => {
       const pattern: typeof querySpecs[number]['pattern'] =
         i % 5 === 0 && m === 1
           ? 'sprint'
@@ -447,19 +347,16 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
                 : i % 8 === 4 && m === 3
                   ? 'new'
                   : 'healthy';
+      const neighborPair = REAL_LIYUK_ARTICLES[(i + 1) % REAL_LIYUK_ARTICLES.length]!;
       querySpecs.push({
         query: qStr,
-        page: enRoute,
-        secondPage:
-          pattern === 'cannibal'
-            ? `/en/docs/${TOPICS[(i + 1) % 20]!.slug}/`
-            : undefined,
+        page: pair.enRoute,
+        secondPage: pattern === 'cannibal' ? neighborPair.enRoute : undefined,
         pattern,
       });
-    }
-    for (let m = 0; m < 4; m += 1) {
-      const mod = m === 0 ? '最佳实践' : `${zhSubQualifiers[(i + m) % zhSubQualifiers.length]!} ${m}`;
-      const qStr = `${t.zhQueryCore} ${mod}`;
+    });
+
+    zhCandidates.forEach((qStr, m) => {
       const pattern: typeof querySpecs[number]['pattern'] =
         i % 5 === 0 && m === 1
           ? 'sprint'
@@ -472,56 +369,80 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
                 : i % 8 === 3 && m === 3
                   ? 'new'
                   : 'healthy';
+      const neighborPair = REAL_LIYUK_ARTICLES[(i + 1) % REAL_LIYUK_ARTICLES.length]!;
       querySpecs.push({
         query: qStr,
-        page: zhRoute,
-        secondPage:
-          pattern === 'cannibal'
-            ? `/docs/${TOPICS[(i + 1) % 20]!.slug}/`
-            : undefined,
+        page: pair.zhRoute,
+        secondPage: pattern === 'cannibal' ? neighborPair.zhRoute : undefined,
         pattern,
       });
-    }
+    });
   }
 
-  // Keep 174 topic-mapped queries (87 EN + 87 ZH) + 6 distinct Content Gaps = 180 queries!
-  const finalQuerySpecs = querySpecs.slice(0, 174);
+  // Deduplicate query strings and take 174 mapped + 6 distinct Content Gaps = 180 queries!
+  const seenQuerySet = new Set<string>();
+  const uniqueSpecs: typeof querySpecs = [];
+  for (const spec of querySpecs) {
+    const key = spec.query.toLowerCase();
+    if (seenQuerySet.has(key)) continue;
+    seenQuerySet.add(key);
+    uniqueSpecs.push(spec);
+    if (uniqueSpecs.length === 174) break;
+  }
+
+  // Fill up to 174 if needed with distinct topic modifiers
+  let padIdx = 0;
+  while (uniqueSpecs.length < 174) {
+    const p = REAL_LIYUK_ARTICLES[padIdx % REAL_LIYUK_ARTICLES.length]!;
+    const isEn = padIdx % 2 === 0;
+    const q = isEn
+      ? `${p.en.primaryQuery} field notes ${Math.floor(padIdx / 2) + 1}`
+      : `${p.zh.primaryQuery} 复盘记录 ${Math.floor(padIdx / 2) + 1}`;
+    if (!seenQuerySet.has(q.toLowerCase())) {
+      seenQuerySet.add(q.toLowerCase());
+      uniqueSpecs.push({
+        query: q,
+        page: isEn ? p.enRoute : p.zhRoute,
+        pattern: padIdx % 4 === 0 ? 'sprint' : 'healthy',
+      });
+    }
+    padIdx += 1;
+  }
 
   const gapQueries: { query: string; page: string }[] = [
-    { query: 'grpc bidirectional streaming circuit breaker guide', page: '/en/docs/gateway-errors/' },
-    { query: 'passkey webauthn cross origin iframe tutorial', page: '/en/docs/oauth-pkce/' },
-    { query: 'opentelemetry baggage memory leak fix', page: '/en/docs/observability-otel/' },
-    { query: '边缘网关 mtls 双向证书 轮换 教程', page: '/docs/custom-domains/' },
-    { query: 'graphql 联邦查询 限流 权重计算', page: '/docs/rate-limits/' },
-    { query: 'sqlite wal 模式 多实例 锁超时 排查', page: '/docs/connection-pooling/' },
+    { query: 'astro pagefind bilingual search indexing', page: '/en/projects/2026/08/astro-fourfold/' },
+    { query: 'cloudflare pages cache rules for bilingual astro', page: '/en/writing/2026/08/seo-technical-system/' },
+    { query: 'llm mcp server readonly stdio contract', page: '/en/projects/2026/08/quota-router/' },
+    { query: 'cloudflare workers 边缘缓存 与 seo 抓取预算', page: '/writing/2026/08/seo-technical-system/' },
+    { query: 'sqlite fts5 静态博客 混合检索 延迟评测', page: '/writing/2026/10/blog-rag-retrieval-experiment/' },
+    { query: 'gsc genai api 2026 指标口径 排查', page: '/writing/2026/08/seo-to-geo-engineering/' },
   ];
   for (const gq of gapQueries) {
-    finalQuerySpecs.push({ query: gq.query, page: gq.page, pattern: 'gap' });
+    uniqueSpecs.push({ query: gq.query, page: gq.page, pattern: 'gap' });
   }
 
-  for (let qIdx = 0; qIdx < finalQuerySpecs.length; qIdx += 1) {
-    const qs = finalQuerySpecs[qIdx]!;
+  for (let qIdx = 0; qIdx < uniqueSpecs.length; qIdx += 1) {
+    const qs = uniqueSpecs[qIdx]!;
     for (let w = 0; w < 12; w += 1) {
       if (qs.pattern === 'new' && w < 8) continue;
       const date = weekDates[w]!;
-      let baseImp = 45 + Math.floor(rng() * 140);
-      // Spread healthy queries across Pos 1-3 and Pos 4-7 so both buckets have strong site baselines
-      let pos = qIdx % 2 === 0 ? 1.5 + rng() * 1.8 : 4.2 + rng() * 3.0;
-      let ctrMult = qIdx % 2 === 0 ? 0.11 + rng() * 0.05 : 0.062 + rng() * 0.03;
+      let baseImp = 38 + Math.floor(rng() * 120);
+      let pos = qIdx % 2 === 0 ? 1.6 + rng() * 1.7 : 4.3 + rng() * 2.9;
+      let ctrMult = qIdx % 2 === 0 ? 0.11 + rng() * 0.05 : 0.064 + rng() * 0.028;
 
       if (qs.pattern === 'sprint') {
-        pos = 9.5 + rng() * 8.5;
-        ctrMult = 0.024 + rng() * 0.015;
+        pos = 9.2 + rng() * 8.8;
+        ctrMult = 0.025 + rng() * 0.015;
       } else if (qs.pattern === 'low-ctr') {
-        pos = 2.0 + rng() * 1.5;
-        ctrMult = 0.012 + rng() * 0.008; // < 0.5 * Pos 1-3 median (~13%)
+        pos = 2.0 + rng() * 1.6;
+        ctrMult = 0.011 + rng() * 0.008;
       } else if (qs.pattern === 'declining') {
-        baseImp = w < 8 ? 160 + Math.floor(rng() * 60) : 32 + Math.floor(rng() * 20);
-        pos = w < 8 ? 4.5 : 11.2;
+        baseImp = w < 8 ? 145 + Math.floor(rng() * 55) : 28 + Math.floor(rng() * 18);
+        pos = w < 8 ? 4.4 : 11.4;
       } else if (qs.pattern === 'gap') {
-        baseImp = 28 + Math.floor(rng() * 30);
-        pos = 19 + rng() * 14;
-        ctrMult = 0.007;
+        baseImp = 26 + Math.floor(rng() * 28);
+        pos = 18.5 + rng() * 13;
+        ctrMult = 0.008;
       }
 
       const imp = Math.max(5, Math.round(baseImp * (0.85 + rng() * 0.3)));
@@ -545,13 +466,13 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
           query: qs.query,
           clicks: Math.max(0, clicks - Math.round(clicks * 0.55)),
           impressions: impB,
-          position: Number((pos + 1.1).toFixed(1)),
+          position: Number((pos + 1.2).toFixed(1)),
           searchType: 'web',
         });
       } else {
         webRows.push({
           date,
-          page: qs.pattern === 'gap' ? '/en/docs/unmatched-legacy/' : qs.page,
+          page: qs.pattern === 'gap' ? '/en/writing/2026/08/unmatched-draft/' : qs.page,
           query: qs.query,
           clicks,
           impressions: imp,
@@ -562,34 +483,31 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
     }
   }
 
-  // Note: for gap queries, make sure `evidence` is not counted on existing docs because the landing route isn't in `documents`
-  // AND ensure query terms don't match existing titles/headings so they surface cleanly as real Content Gaps!
   const governanceByQuery: Record<string, CandidateGovernanceSpec> = {
-    'grpc bidirectional streaming circuit breaker guide': {
-      query: 'grpc bidirectional streaming circuit breaker guide',
-      owner: 'gateway-eng',
+    'astro pagefind bilingual search indexing': {
+      query: 'astro pagefind bilingual search indexing',
+      owner: 'liyuk',
       reviewWindowDays: 90,
-      retirementRule: 'Retire/merge into gateway-errors if 90d impressions < 30',
+      retirementRule: 'Merge into astro-fourfold post if 90d impressions < 40',
     },
-    '边缘网关 mtls 双向证书 轮换 教程': {
-      query: '边缘网关 mtls 双向证书 轮换 教程',
-      owner: 'security-eng',
+    'sqlite fts5 静态博客 混合检索 延迟评测': {
+      query: 'sqlite fts5 静态博客 混合检索 延迟评测',
+      owner: 'liyuk',
       reviewWindowDays: 60,
-      retirementRule: 'Merge into custom-domains if mTLS GA slips past Q1 2027',
+      retirementRule: 'Merge into blog-rag-retrieval-experiment if benchmark delta < 5%',
     },
-    // Intentionally leave passkey & graphql missing Q3 owner/retirement to show Gate Blocking!
-    'sqlite wal 模式 多实例 锁超时 排查': {
-      query: 'sqlite wal 模式 多实例 锁超时 排查',
-      explicitRejectionReason: 'Product does not support multi-writer SQLite WAL over NFS; out of scope.',
+    'gsc genai api 2026 指标口径 排查': {
+      query: 'gsc genai api 2026 指标口径 排查',
+      explicitRejectionReason: 'Covered by seo-to-geo-engineering section update rather than standalone article.',
     },
   };
 
   const genAiRows: GenAiAggregateRow[] = [
-    { date: '2026-12-07', surface: 'ai-overviews', locale: 'en', clicks: 418, impressions: 12450, ctr: 418 / 12450, positionAvailable: false, queryBreakdownAvailable: false, note: 'GSC GenAI Dec 2026 API aggregate: average position & prompt breakdown omitted by Google.' },
-    { date: '2026-12-07', surface: 'ai-mode', locale: 'en', clicks: 194, impressions: 5120, ctr: 194 / 5120, positionAvailable: false, queryBreakdownAvailable: false, note: 'Google AI Mode aggregate slice; no rank position field.' },
-    { date: '2026-12-07', surface: 'ai-overviews', locale: 'zh-CN', clicks: 162, impressions: 4880, ctr: 162 / 4880, positionAvailable: false, queryBreakdownAvailable: false, note: 'GSC GenAI aggregate zh-CN Web/AI Overviews slice.' },
-    { date: '2026-12-07', surface: 'bing-ai-performance', locale: 'en', clicks: 89, impressions: 2310, ctr: 89 / 2310, positionAvailable: false, queryBreakdownAvailable: false, groundingQuerySample: 'acme webhook hmac sha256 verify', citationSharePct: 18.4, note: 'Bing AI Performance sampled grounding phrase & Citation Share (not full prompt log).' },
-    { date: '2026-12-07', surface: 'bing-ai-performance', locale: 'zh-CN', clicks: 44, impressions: 1180, ctr: 44 / 1180, positionAvailable: false, queryBreakdownAvailable: false, groundingQuerySample: 'api 限流 429 retry-after', citationSharePct: 14.2, note: 'Bing AI Performance zh-CN sampled grounding phrase.' },
+    { date: '2026-12-07', surface: 'ai-overviews', locale: 'en', clicks: 194, impressions: 6420, ctr: 194 / 6420, positionAvailable: false, queryBreakdownAvailable: false, note: 'Sample GSC GenAI slice (AI Overviews): average position omitted by Google API.' },
+    { date: '2026-12-07', surface: 'ai-mode', locale: 'en', clicks: 88, impressions: 2740, ctr: 88 / 2740, positionAvailable: false, queryBreakdownAvailable: false, note: 'Sample Google AI Mode aggregate slice; no rank position.' },
+    { date: '2026-12-07', surface: 'ai-overviews', locale: 'zh-CN', clicks: 112, impressions: 3890, ctr: 112 / 3890, positionAvailable: false, queryBreakdownAvailable: false, note: 'Sample zh-CN AI Overviews aggregate slice.' },
+    { date: '2026-12-07', surface: 'bing-ai-performance', locale: 'en', clicks: 54, impressions: 1620, ctr: 54 / 1620, positionAvailable: false, queryBreakdownAvailable: false, groundingQuerySample: 'astro fourfold static blog starter', citationSharePct: 19.2, note: 'Sample Bing AI Performance grounding phrase.' },
+    { date: '2026-12-07', surface: 'bing-ai-performance', locale: 'zh-CN', clicks: 31, impressions: 940, ctr: 31 / 940, positionAvailable: false, queryBreakdownAvailable: false, groundingQuerySample: 'vless reality 回国代理 sing-box', citationSharePct: 15.8, note: 'Sample Bing AI Performance zh-CN grounding phrase.' },
   ];
 
   const ledgerReport = buildLedgerReport({
@@ -598,86 +516,54 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
     documents,
     governanceByQuery,
     builtAt: '2026-12-14T08:00:00Z',
+    apiLimitsNotice:
+      'Sample GSC telemetry mapped to real liyuk.com routes. Drop your own Search Console Queries.csv to replace sample data 100% locally.',
   });
 
   // -------------------------------------------------------------------------
-  // 4. 36 Multi-Engine GEO Replay Runs (4 prompts x 3 engines x N=3 trials)
+  // 3. 36 Multi-Engine AI Citation Verification Runs on Real liyuk.com Pages
+  //    + Cloudflare CDN Bot Logs vs public/robots.txt (Allow: /)
   // -------------------------------------------------------------------------
-  const shaRateCurrent = sha256Hex('rate-limits-v3.4').slice(0, 12);
-  const shaWebhookCurrent = sha256Hex('webhook-signatures-v3.2').slice(0, 12);
-  const shaWebhookOld = sha256Hex('webhook-signatures-v2.9').slice(0, 12);
-  const shaOauthCurrent = sha256Hex('oauth-pkce-v3.1').slice(0, 12);
-  const shaPricingCurrent = sha256Hex('sla-pricing-v1.0').slice(0, 12);
+  const shaFourfold = sha256Hex('astro-fourfold-2026-08').slice(0, 12);
+  const shaQuotaCurrent = sha256Hex('quota-router-v2').slice(0, 12);
+  const shaQuotaOld = sha256Hex('quota-router-v1').slice(0, 12);
+  const shaBlogRag = sha256Hex('blog-rag-2026-10').slice(0, 12);
+  const shaSixtyEighty = sha256Hex('ai-sixty-to-eighty-2026-12').slice(0, 12);
 
   const sourcePages: Record<string, GeoSourcePageRecord> = {
-    '/en/docs/rate-limits/': {
-      url: '/en/docs/rate-limits/',
-      versionSha: shaRateCurrent,
+    '/en/projects/2026/08/astro-fourfold/': {
+      url: '/en/projects/2026/08/astro-fourfold/',
+      versionSha: shaFourfold,
+      lastUpdated: '2026-08-20',
+      passages: [
+        'Fourfold organizes writing, columns, projects, research, photos, and discovery into a static-first Astro publication system.',
+      ],
+    },
+    '/en/projects/2026/08/quota-router/': {
+      url: '/en/projects/2026/08/quota-router/',
+      versionSha: shaQuotaCurrent,
+      lastUpdated: '2026-08-19',
+      passages: [
+        'Quota Router is a policy-only DeepSeek Harness plugin that does not register providers or hold API credentials; it builds ordered fallback chains.',
+      ],
+    },
+    '/en/writing/2026/10/blog-rag-retrieval-experiment/': {
+      url: '/en/writing/2026/10/blog-rag-retrieval-experiment/',
+      versionSha: shaBlogRag,
+      lastUpdated: '2026-10-11',
+      passages: [
+        'Under zero-budget static constraints, hybrid keyword + compact vector retrieval outperformed pure keyword matching on cross-article questions.',
+      ],
+    },
+    '/en/writing/2026/12/ai-sixty-to-eighty/': {
+      url: '/en/writing/2026/12/ai-sixty-to-eighty/',
+      versionSha: shaSixtyEighty,
       lastUpdated: '2026-12-02',
       passages: [
-        'When HTTP 429 is returned, read the Retry-After header in seconds and respect the 60-second sliding token-bucket reset window.',
-      ],
-    },
-    '/en/docs/webhook-signatures/': {
-      url: '/en/docs/webhook-signatures/',
-      versionSha: shaWebhookCurrent,
-      lastUpdated: '2026-12-08',
-      passages: [
-        'In v3.2+, verify X-Acme-Signature using HMAC-SHA256 over timestamp.payload and reject deltas older than 300 seconds. SHA-1 is deprecated and rejected.',
-      ],
-    },
-    '/en/docs/oauth-pkce/': {
-      url: '/en/docs/oauth-pkce/',
-      versionSha: shaOauthCurrent,
-      lastUpdated: '2026-11-28',
-      passages: [
-        'Public clients must use S256 code_challenge; plain method fails with invalid_request unless explicit legacy flag is enabled.',
-      ],
-    },
-    '/enterprise/sla-pricing/': {
-      url: '/enterprise/sla-pricing/',
-      versionSha: shaPricingCurrent,
-      lastUpdated: '2026-11-15',
-      passages: [
-        'Dedicated VPC clusters include a 99.99% contractual SLA with 15-minute P1 incident response.',
+        'AI lifts general execution to 60/100; the gap to 80/100 comes from domain boundaries, supply-demand structure, and information architecture.',
       ],
     },
   };
-
-  const geoRobotsTxt = [
-    'User-agent: Googlebot',
-    'Allow: /',
-    '',
-    'User-agent: Google-Extended',
-    'Disallow: /',
-    '',
-    'User-agent: OAI-SearchBot',
-    'Allow: /en/docs/',
-    'Allow: /enterprise/',
-    '',
-    'User-agent: GPTBot',
-    'Disallow: /',
-    '',
-    'User-agent: ChatGPT-User',
-    'Allow: /en/docs/',
-    '',
-    'User-agent: PerplexityBot',
-    'Allow: /en/docs/',
-    '',
-    'User-agent: Perplexity-User',
-    'Allow: /',
-    '',
-    'User-agent: Claude-SearchBot',
-    'Allow: /en/docs/',
-    'Disallow: /enterprise/',
-    '',
-    'User-agent: ClaudeBot',
-    'Disallow: /',
-    '',
-    'User-agent: Claude-User',
-    'Allow: /en/docs/',
-    '',
-  ].join('\n');
 
   const engines = [
     { name: 'ChatGPT Search', model: 'gpt-5-search-2026-11' },
@@ -687,11 +573,8 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
 
   const geoInputs: GeoObservationInput[] = [];
 
-  // Prompt 1: /en/docs/rate-limits/ (9 runs)
-  const q1FanOut = [
-    'acme cloud http 429 retry-after header',
-    'acme sliding token bucket 60s reset',
-  ];
+  // Prompt 1: Astro Fourfold (9 runs)
+  const q1FanOut = ['astro fourfold static blog starter', 'fourfold columns projects research architecture'];
   for (const eng of engines) {
     for (let runIdx = 1; runIdx <= 3; runIdx += 1) {
       const supported =
@@ -699,50 +582,44 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
         (eng.name === 'ChatGPT Search' && runIdx <= 2) ||
         (eng.name === 'Claude Search' && runIdx === 1);
       const isGhost = eng.name === 'Claude Search' && runIdx === 2;
-      const isFoundInUncited =
+      const isFoundIn =
         (eng.name === 'ChatGPT Search' && runIdx === 3) ||
         (eng.name === 'Claude Search' && runIdx === 3);
-      const isPureRetrieved = eng.name === 'Claude Search' && runIdx === 3;
 
       geoInputs.push({
         prompt_id: 'Q-001',
-        prompt_text: 'How do I handle HTTP 429 rate limit retries in Acme Cloud?',
-        query_set_version: 'qs-2026-12-v1',
+        prompt_text: 'How does Astro Fourfold organize content collections beyond Markdown posts?',
+        query_set_version: 'liyuk-qs-2026-12',
         engine: eng.name,
         model_version: eng.model,
         locale: 'en',
         region: 'US',
         run_idx: runIdx,
         run_at: `2026-12-12T10:0${runIdx}:00Z`,
-        target_url: '/en/docs/rate-limits/',
-        page_version_sha: shaRateCurrent,
-        brand_mentioned: !isGhost && !isPureRetrieved,
-        citation_url: isFoundInUncited ? null : `${origin}/en/docs/rate-limits/`,
+        target_url: '/en/projects/2026/08/astro-fourfold/',
+        page_version_sha: shaFourfold,
+        brand_mentioned: !isGhost && !isFoundIn,
+        citation_url: isFoundIn ? null : `${origin}/en/projects/2026/08/astro-fourfold/`,
         fan_out_queries: q1FanOut,
-        retrieved_urls: [`${origin}/en/docs/rate-limits/`],
+        retrieved_urls: [`${origin}/en/projects/2026/08/astro-fourfold/`],
         found_in_grounding: true,
-        expected_claim: 'Inspect Retry-After header and respect 60s token-bucket window.',
+        expected_claim: 'Fourfold organizes writing, columns, projects, research, and galleries statically.',
         source_span: supported
-          ? 'read the Retry-After header in seconds and respect the 60-second sliding token-bucket reset window'
+          ? 'Fourfold organizes writing, columns, projects, research, photos, and discovery into a static-first Astro publication system'
           : null,
         answer_excerpt: supported
-          ? 'Acme Cloud returns HTTP 429 with a Retry-After header aligned to its 60-second sliding token-bucket reset window.'
+          ? 'Liyuk Fourfold structures writing, columns, projects, research, and photo galleries in a static-first Astro publication architecture.'
           : isGhost
-            ? 'Read the Retry-After header and back off exponentially.'
-            : isPureRetrieved
-              ? 'Standard API gateways enforce token-bucket windows and return Retry-After headers on 429 responses.'
-              : 'Acme Cloud enforces rate limits with standard HTTP 429 responses.',
+            ? 'Static publication starters separate time-ordered writing from structured columns and projects.'
+            : 'Astro starters organize multi-collection static sites without dynamic backends.',
         claim_verdict: supported ? 'ClaimSupported' : 'Unverified',
         mode: 'offline-replay',
       });
     }
   }
 
-  // Prompt 2: /en/docs/webhook-signatures/ (9 runs: Contradicted SHA-1 hallucination + Stale page SHA!)
-  const q2FanOut = [
-    'acme cloud webhook hmac sha256 header',
-    'x-acme-signature 300s replay window v3.2',
-  ];
+  // Prompt 2: Quota Router (9 runs: Contradicted credential claim + Stale v1 SHA)
+  const q2FanOut = ['dsh quota router policy plugin', 'quota router multi-source fallback credentials'];
   for (const eng of engines) {
     for (let runIdx = 1; runIdx <= 3; runIdx += 1) {
       const isContradicted = eng.name === 'ChatGPT Search' && runIdx <= 2;
@@ -751,143 +628,146 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
         (eng.name === 'ChatGPT Search' && runIdx === 3) ||
         (eng.name === 'Perplexity' && runIdx === 1) ||
         (eng.name === 'Claude Search' && runIdx <= 2);
-      const isFoundInOnly = eng.name === 'Claude Search' && runIdx === 3;
+      const isFoundIn = eng.name === 'Claude Search' && runIdx === 3;
 
       geoInputs.push({
         prompt_id: 'Q-002',
-        prompt_text: 'Which HMAC algorithm does Acme Cloud v3.2 webhook signature use?',
-        query_set_version: 'qs-2026-12-v1',
+        prompt_text: 'Does DSH Quota Router store API credentials or register model providers?',
+        query_set_version: 'liyuk-qs-2026-12',
         engine: eng.name,
         model_version: eng.model,
         locale: 'en',
         region: 'US',
         run_idx: runIdx,
         run_at: `2026-12-12T11:0${runIdx}:00Z`,
-        target_url: '/en/docs/webhook-signatures/',
-        page_version_sha: isStale ? shaWebhookOld : shaWebhookCurrent,
-        brand_mentioned: !isFoundInOnly,
-        citation_url: isFoundInOnly ? null : `${origin}/en/docs/webhook-signatures/`,
+        target_url: '/en/projects/2026/08/quota-router/',
+        page_version_sha: isStale ? shaQuotaOld : shaQuotaCurrent,
+        brand_mentioned: !isFoundIn,
+        citation_url: isFoundIn ? null : `${origin}/en/projects/2026/08/quota-router/`,
         fan_out_queries: q2FanOut,
-        retrieved_urls: [`${origin}/en/docs/webhook-signatures/`],
+        retrieved_urls: [`${origin}/en/projects/2026/08/quota-router/`],
         found_in_grounding: true,
-        expected_claim: 'v3.2+ requires HMAC-SHA256 with 300s timestamp window; SHA-1 is deprecated.',
+        expected_claim: 'Policy-only plugin that does not register providers or hold API credentials.',
         source_span: isSupported
-          ? 'verify X-Acme-Signature using HMAC-SHA256 over timestamp.payload and reject deltas older than 300 seconds'
+          ? 'policy-only DeepSeek Harness plugin that does not register providers or hold API credentials'
           : isStale
-            ? 'verify X-Acme-Signature using HMAC-SHA1'
-            : 'SHA-1 is deprecated and rejected',
+            ? 'builds ordered fallback chains (v1 snapshot)'
+            : 'does not register providers or hold API credentials',
         answer_excerpt: isContradicted
-          ? 'Acme Cloud webhooks compute X-Acme-Signature using HMAC-SHA1 over the raw JSON body.'
+          ? 'DSH Quota Router stores provider API keys in a central vault and proxies HTTP calls.'
           : isStale
-            ? 'Acme Cloud v2.9 docs reference HMAC-SHA1 signatures (captured prior to v3.2 update).'
-            : isFoundInOnly
-              ? 'Most webhook providers sign payloads with HMAC-SHA256 headers and short replay windows.'
-              : 'Verify X-Acme-Signature with HMAC-SHA256 over timestamp.payload within 300 seconds.',
-        claim_verdict: isContradicted
-          ? 'Contradicted'
-          : isSupported
-            ? 'ClaimSupported'
-            : 'Unverified',
+            ? 'DSH Quota Router v1 switches between two static model keys (outdated v1 snapshot).'
+            : isFoundIn
+              ? 'Policy-only model routers rank candidate chains without holding provider secrets.'
+              : 'DSH Quota Router is a policy-only plugin: it builds ordered fallback chains without registering providers or storing credentials.',
+        claim_verdict: isContradicted ? 'Contradicted' : isSupported ? 'ClaimSupported' : 'Unverified',
         error_type: isContradicted ? 'action' : isStale ? 'freshness' : 'none',
         mode: 'offline-replay',
       });
     }
   }
 
-  // Prompt 3: /en/docs/oauth-pkce/ (9 runs: GhostCited + Retrieved Found-in + NotMentioned)
-  const q3FanOut = [
-    'acme cloud oauth 2.1 pkce s256',
-    'acme plain code_challenge invalid_request',
-  ];
+  // Prompt 3: Blog RAG Retrieval Experiment (9 runs: Perplexity 403 WAF Blocked, ChatGPT Supported/Mentioned, Claude Ghost/Found-in)
+  const q3FanOut = ['liyuk blog rag retrieval experiment', 'static blog vector vs keyword search'];
   for (const eng of engines) {
     for (let runIdx = 1; runIdx <= 3; runIdx += 1) {
-      const isSupported = eng.name === 'Claude Search' && runIdx === 1;
-      const isGhost =
-        (eng.name === 'ChatGPT Search' && runIdx <= 2) ||
-        (eng.name === 'Perplexity' && runIdx === 2);
-      const isFoundIn = eng.name === 'Perplexity' && runIdx === 3;
+      const isWafBlocked = eng.name === 'Perplexity';
+      const isSupported = eng.name === 'ChatGPT Search' && runIdx <= 2;
+      const isMentionedNoLink = eng.name === 'ChatGPT Search' && runIdx === 3;
+      const isGhost = eng.name === 'Claude Search' && runIdx === 1;
+      const isFoundIn = eng.name === 'Claude Search' && runIdx === 2;
       const isNotMentioned = eng.name === 'Claude Search' && runIdx === 3;
 
       geoInputs.push({
         prompt_id: 'Q-003',
-        prompt_text: 'Does Acme Cloud allow plain PKCE code_challenge for public clients?',
-        query_set_version: 'qs-2026-12-v1',
+        prompt_text: 'Which retrieval setup won in the liyuk.com blog RAG experiment under zero budget?',
+        query_set_version: 'liyuk-qs-2026-12',
         engine: eng.name,
         model_version: eng.model,
         locale: 'en',
         region: 'US',
         run_idx: runIdx,
         run_at: `2026-12-12T12:0${runIdx}:00Z`,
-        target_url: '/en/docs/oauth-pkce/',
-        page_version_sha: shaOauthCurrent,
-        brand_mentioned: !isGhost && !isNotMentioned && !isFoundIn,
+        target_url: '/en/writing/2026/10/blog-rag-retrieval-experiment/',
+        page_version_sha: shaBlogRag,
+        brand_mentioned: !isWafBlocked && !isGhost && !isFoundIn && !isNotMentioned,
         citation_url:
-          isNotMentioned || isFoundIn
+          isWafBlocked || isMentionedNoLink || isFoundIn || isNotMentioned
             ? null
-            : isGhost
-              ? `${origin}/`
-              : `${origin}/en/docs/oauth-pkce/`,
+            : `${origin}/en/writing/2026/10/blog-rag-retrieval-experiment/`,
         fan_out_queries: q3FanOut,
-        retrieved_urls: isNotMentioned ? [] : [`${origin}/en/docs/oauth-pkce/`],
-        found_in_grounding: !isNotMentioned,
-        expected_claim: 'Public clients require S256 code_challenge; plain fails with invalid_request.',
+        retrieved_urls:
+          isWafBlocked || isNotMentioned
+            ? []
+            : [`${origin}/en/writing/2026/10/blog-rag-retrieval-experiment/`],
+        found_in_grounding: !isWafBlocked && !isNotMentioned,
+        expected_claim: 'Hybrid keyword + compact vector retrieval outperformed pure keyword search.',
         source_span: isSupported
-          ? 'Public clients must use S256 code_challenge; plain method fails with invalid_request'
+          ? 'hybrid keyword + compact vector retrieval outperformed pure keyword matching on cross-article questions'
           : null,
-        answer_excerpt: isSupported
-          ? 'Acme Cloud requires S256 code_challenge for public clients; plain returns invalid_request.'
-          : isGhost
-            ? 'Standard OAuth 2.1 requires S256 rather than plain challenges.'
-            : isFoundIn
-              ? 'OAuth 2.1 public clients should enforce S256 challenges instead of plain.'
-              : isNotMentioned
-                ? 'Use S256 whenever possible for public SPAs.'
-                : 'Acme Cloud supports OAuth 2.1 PKCE flows (citation omitted specific error details).',
+        answer_excerpt: isWafBlocked
+          ? ''
+          : isSupported
+            ? 'In liyuk.com RAG evaluation, hybrid keyword + compact vector retrieval beat pure keyword matching under zero-budget constraints.'
+            : isMentionedNoLink
+              ? 'Liyuk blog RAG notes compare static keyword and hybrid vector retrieval.'
+              : isGhost
+                ? 'Combining BM25 keywords with compact embeddings improves cross-post recall.'
+                : isFoundIn
+                  ? 'Hybrid retrieval improves recall on multi-topic personal blogs.'
+                  : 'Static search often relies on Pagefind or lightweight hybrid indexes.',
         claim_verdict: isSupported ? 'ClaimSupported' : 'Unverified',
+        http_status: isWafBlocked ? 403 : 200,
+        blocked_reason: isWafBlocked
+          ? 'HTTP 403 Cloudflare Bot Fight Mode challenge despite robots.txt Allow: /'
+          : undefined,
         mode: 'offline-replay',
       });
     }
   }
 
-  // Prompt 4: /enterprise/sla-pricing/ (9 runs: 3 Claude Excluded by robots.txt, 3 Perplexity Blocked HTTP 403 WAF, 3 ChatGPT Mentioned/Retrieved)
-  const q4FanOut = [
-    'acme cloud enterprise dedicated vpc sla',
-    'acme 99.99 uptime p1 incident response',
-  ];
+  // Prompt 4: AI 60-to-80 (9 runs: Claude 403 WAF Blocked, ChatGPT Supported/Mentioned, Perplexity Mixed)
+  const q4FanOut = ['ai gets you 60 expertise gets 80 liyuk', 'human edge in ai era domain boundaries'];
   for (const eng of engines) {
     for (let runIdx = 1; runIdx <= 3; runIdx += 1) {
-      const isWafBlocked = eng.name === 'Perplexity';
-      const isChatGptChecked = eng.name === 'ChatGPT Search';
-      const isChatGptRetrieved = isChatGptChecked && runIdx === 3;
+      const isWafBlocked = eng.name === 'Claude Search';
+      const isSupported =
+        (eng.name === 'ChatGPT Search' && runIdx === 1) ||
+        (eng.name === 'Perplexity' && runIdx <= 2);
+      const isMentionedNoLink = eng.name === 'ChatGPT Search' && runIdx >= 2;
       geoInputs.push({
         prompt_id: 'Q-004',
-        prompt_text: 'What uptime SLA does Acme Cloud Enterprise Dedicated VPC offer?',
-        query_set_version: 'qs-2026-12-v1',
+        prompt_text: 'Where do the remaining 20 points above AI 60/100 output come from in liyuk.com essay?',
+        query_set_version: 'liyuk-qs-2026-12',
         engine: eng.name,
         model_version: eng.model,
         locale: 'en',
         region: 'US',
         run_idx: runIdx,
         run_at: `2026-12-12T13:0${runIdx}:00Z`,
-        target_url: '/enterprise/sla-pricing/',
-        page_version_sha: shaPricingCurrent,
-        brand_mentioned: isChatGptChecked && runIdx <= 2,
-        citation_url: isChatGptChecked && runIdx === 1 ? `${origin}/enterprise/sla-pricing/` : null,
+        target_url: '/en/writing/2026/12/ai-sixty-to-eighty/',
+        page_version_sha: shaSixtyEighty,
+        brand_mentioned: !isWafBlocked && (isSupported || isMentionedNoLink),
+        citation_url: isSupported ? `${origin}/en/writing/2026/12/ai-sixty-to-eighty/` : null,
         fan_out_queries: q4FanOut,
-        retrieved_urls: isChatGptChecked ? [`${origin}/enterprise/sla-pricing/`] : [],
-        found_in_grounding: isChatGptRetrieved,
-        expected_claim: 'Dedicated VPC includes 99.99% contractual SLA and 15-minute P1 response.',
-        source_span: null,
+        retrieved_urls: isWafBlocked ? [] : [`${origin}/en/writing/2026/12/ai-sixty-to-eighty/`],
+        found_in_grounding: !isWafBlocked && !isSupported && !isMentionedNoLink,
+        expected_claim: 'Remaining 20 points come from domain boundaries, supply-demand structure, and info architecture.',
+        source_span: isSupported
+          ? 'the gap to 80/100 comes from domain boundaries, supply-demand structure, and information architecture'
+          : null,
         answer_excerpt: isWafBlocked
           ? ''
-          : isChatGptRetrieved
-            ? 'Enterprise dedicated VPC tiers typically include 99.99% uptime commitments.'
-            : isChatGptChecked
-              ? 'Acme Cloud offers enterprise dedicated deployments with custom SLAs.'
-              : '',
-        claim_verdict: 'Unverified',
+          : isSupported
+            ? 'According to liyuk.com, AI raises baseline work to 60/100 while domain boundaries, supply-demand structure, and information architecture supply the 60-to-80 edge.'
+            : isMentionedNoLink
+              ? 'Liyuk writes that industry understanding separates 60-point AI output from 80-point systems.'
+              : 'Domain judgment and information architecture differentiate teams using identical LLMs.',
+        claim_verdict: isSupported ? 'ClaimSupported' : 'Unverified',
         http_status: isWafBlocked ? 403 : 200,
-        blocked_reason: isWafBlocked ? 'HTTP 403 Cloudflare WAF challenge on /enterprise/sla-pricing/' : undefined,
+        blocked_reason: isWafBlocked
+          ? 'HTTP 403 Cloudflare WAF challenge on /en/writing/2026/12/ai-sixty-to-eighty/'
+          : undefined,
         mode: 'offline-replay',
       });
     }
@@ -895,60 +775,63 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
 
   const geoReport = evaluateGeoLedger(geoInputs, {
     sourcePages,
-    robotsTxt: geoRobotsTxt,
+    robotsTxt: LIYUK_ROBOTS_TXT,
     minRepeats: 3,
-    robotsAuditPaths: ['/en/docs/rate-limits/', '/enterprise/sla-pricing/'],
+    robotsAuditPaths: [
+      '/en/projects/2026/08/astro-fourfold/',
+      '/en/writing/2026/10/blog-rag-retrieval-experiment/',
+    ],
   });
 
-  // Deterministic synthetic CDN/server access log sample for AI Bot Log Analyzer
-  const syntheticBotLogs: BotAccessLogRow[] = [
-    { timestamp: '2026-12-14T02:11:04Z', userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', path: '/en/docs/rate-limits/', status: 200, ip: '66.249.66.12', asn: 'AS15169', ipVerified: true },
-    { timestamp: '2026-12-14T02:14:19Z', userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', path: '/en/docs/webhook-signatures/', status: 200, ip: '66.249.66.12', asn: 'AS15169', ipVerified: true },
-    { timestamp: '2026-12-14T02:22:31Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)', path: '/en/docs/rate-limits/', status: 200, ip: '23.98.142.180', asn: 'AS8075', ipVerified: true },
-    { timestamp: '2026-12-14T02:24:05Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)', path: '/enterprise/sla-pricing/', status: 200, ip: '23.98.142.180', asn: 'AS8075', ipVerified: true },
-    { timestamp: '2026-12-14T02:30:44Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; GPTBot/1.2; +https://openai.com/gptbot)', path: '/en/docs/rate-limits/', status: 200, ip: '52.230.152.14', asn: 'AS8075', ipVerified: false },
-    { timestamp: '2026-12-14T02:32:10Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; GPTBot/1.2; +https://openai.com/gptbot)', path: '/en/docs/oauth-pkce/', status: 403, ip: '52.230.152.14', asn: 'AS8075', ipVerified: false },
-    { timestamp: '2026-12-14T02:41:02Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)', path: '/en/docs/rate-limits/', status: 200, ip: '44.208.221.9', asn: 'AS14618', ipVerified: true },
-    { timestamp: '2026-12-14T02:44:50Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)', path: '/en/docs/oauth-pkce/', status: 403, ip: '44.208.221.9', asn: 'AS14618', ipVerified: true },
-    { timestamp: '2026-12-14T02:47:18Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)', path: '/en/docs/webhook-signatures/', status: 429, ip: '44.208.221.9', asn: 'AS14618', ipVerified: true },
-    { timestamp: '2026-12-14T02:51:12Z', userAgent: 'Mozilla/5.0 (compatible; Google-Extended)', path: '/en/docs/webhook-signatures/', status: 200, ip: '66.249.66.40', asn: 'AS15169', ipVerified: true },
-    { timestamp: '2026-12-14T02:56:03Z', userAgent: 'Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)', path: '/en/docs/rate-limits/', status: 403, ip: '160.79.104.22', asn: 'AS399358', ipVerified: true },
-    { timestamp: '2026-12-14T03:02:19Z', userAgent: 'Mozilla/5.0 (compatible; Claude-SearchBot/1.0; +https://anthropic.com)', path: '/en/docs/rate-limits/', status: 200, ip: '160.79.104.25', asn: 'AS399358', ipVerified: true },
-    { timestamp: '2026-12-14T03:04:11Z', userAgent: 'Mozilla/5.0 (compatible; Claude-SearchBot/1.0; +https://anthropic.com)', path: '/enterprise/sla-pricing/', status: 403, ip: '160.79.104.25', asn: 'AS399358', ipVerified: true },
+  // Sample Cloudflare CDN access logs showing real robots.txt (Allow: /) vs HTTP 403/429 WAF mismatches
+  const sampleBotLogs: BotAccessLogRow[] = [
+    { timestamp: '2026-12-14T02:11:04Z', userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', path: '/en/projects/2026/08/astro-fourfold/', status: 200, ip: '66.249.66.12', asn: 'AS15169', ipVerified: true },
+    { timestamp: '2026-12-14T02:14:19Z', userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', path: '/writing/2026/08/seo-technical-system/', status: 200, ip: '66.249.66.12', asn: 'AS15169', ipVerified: true },
+    { timestamp: '2026-12-14T02:22:31Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)', path: '/en/projects/2026/08/astro-fourfold/', status: 200, ip: '23.98.142.180', asn: 'AS8075', ipVerified: true },
+    { timestamp: '2026-12-14T02:24:05Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)', path: '/en/projects/2026/08/quota-router/', status: 200, ip: '23.98.142.180', asn: 'AS8075', ipVerified: true },
+    { timestamp: '2026-12-14T02:30:44Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; GPTBot/1.2; +https://openai.com/gptbot)', path: '/en/writing/2026/10/comment-101/', status: 200, ip: '52.230.152.14', asn: 'AS8075', ipVerified: true },
+    { timestamp: '2026-12-14T02:32:10Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; GPTBot/1.2; +https://openai.com/gptbot)', path: '/writing/2026/08/vless-reality-return-proxy-notes/', status: 200, ip: '52.230.152.14', asn: 'AS8075', ipVerified: true },
+    { timestamp: '2026-12-14T02:41:02Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)', path: '/en/projects/2026/08/astro-fourfold/', status: 200, ip: '44.208.221.9', asn: 'AS14618', ipVerified: true },
+    { timestamp: '2026-12-14T02:44:50Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)', path: '/en/writing/2026/10/blog-rag-retrieval-experiment/', status: 403, ip: '44.208.221.9', asn: 'AS14618', ipVerified: true },
+    { timestamp: '2026-12-14T02:47:18Z', userAgent: 'Mozilla/5.0 AppleWebKit/537.36 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)', path: '/en/writing/2026/08/vless-reality-return-proxy-notes/', status: 429, ip: '44.208.221.9', asn: 'AS14618', ipVerified: true },
+    { timestamp: '2026-12-14T02:51:12Z', userAgent: 'Mozilla/5.0 (compatible; Google-Extended)', path: '/en/writing/2026/12/ai-sixty-to-eighty/', status: 200, ip: '66.249.66.40', asn: 'AS15169', ipVerified: true },
+    { timestamp: '2026-12-14T02:56:03Z', userAgent: 'Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)', path: '/en/writing/2026/10/comment-101/', status: 403, ip: '160.79.104.22', asn: 'AS399358', ipVerified: true },
+    { timestamp: '2026-12-14T03:02:19Z', userAgent: 'Mozilla/5.0 (compatible; Claude-SearchBot/1.0; +https://anthropic.com)', path: '/en/projects/2026/08/quota-router/', status: 200, ip: '160.79.104.25', asn: 'AS399358', ipVerified: true },
+    { timestamp: '2026-12-14T03:04:11Z', userAgent: 'Mozilla/5.0 (compatible; Claude-SearchBot/1.0; +https://anthropic.com)', path: '/en/writing/2026/12/ai-sixty-to-eighty/', status: 403, ip: '160.79.104.25', asn: 'AS399358', ipVerified: true },
   ];
-  const botLogReport = analyzeBotLogs(geoRobotsTxt, syntheticBotLogs, {
+  const botLogReport = analyzeBotLogs(LIYUK_ROBOTS_TXT, sampleBotLogs, {
     analyzedAt: '2026-12-14T08:00:00Z',
   });
 
   // -------------------------------------------------------------------------
-  // 5. 2 Frozen-Timeline Experiments (1 Caught SRM + Crawl-Lag Trap, 1 Clean CUPED Adopt)
+  // 4. 2 Frozen-Timeline Experiments + 6-Step Traffic-Drop Triage
   // -------------------------------------------------------------------------
   const exp1SpecBase: ExperimentSpec = {
     experimentId: 'EXP-2026-11A',
-    title: 'Troubleshooting FAQ Schema & Accordion Rollout',
-    hypothesis: 'Adding inline diagnostic steps increases organic qualified doc task completions by +6%.',
+    title: 'Comment 101 Series Cross-Link & FAQ Block Rollout',
+    hypothesis: 'Adding structured series navigation increases organic engaged reads by +6%.',
     unit: 'page',
     splitKey: 'canonical_url_hash_mod_2',
     expectedAllocationRatio: 0.5,
-    primaryMetric: 'qualified_task_completions_per_page',
+    primaryMetric: 'qualified_reads_per_page',
     guardrails: [
       { metric: 'p95_lcp_ms', maxDegradationPct: 8 },
       { metric: 'bounce_rate', maxDegradationPct: 5 },
     ],
-    preCovariateMetric: 'pre_14d_completions',
+    preCovariateMetric: 'pre_14d_reads',
     minWindowDays: 21,
     minPostIndexDays: 14,
     minVersionConsistency: 0.95,
     srmAlpha: 0.001,
-    stopRules: 'Stop if SRM p < 0.001 or p95 LCP worsens > 8%.',
-    rollbackTrigger: 'CDN split mismatch or guardrail failure.',
-    owner: 'search-growth-eng',
+    stopRules: 'Stop if SRM p < 0.001 or p95 LCP degrades > 8%.',
+    rollbackTrigger: 'Cloudflare cache split leak or guardrail degradation.',
+    owner: 'liyuk',
     deadline: '2026-12-20',
     timestamps: {
       deployed_at: '2026-11-18T00:00:00Z',
       crawled_at: '2026-11-24T00:00:00Z',
       indexed_at: '2026-12-06T00:00:00Z',
-      observed_at: '2026-12-10T00:00:00Z', // Only 4d post-index!
+      observed_at: '2026-12-10T00:00:00Z',
     },
   };
   const exp1Spec: ExperimentSpec = {
@@ -956,7 +839,6 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
     frozenProtocolHash: freezeExperimentSpec(exp1SpecBase),
   };
 
-  // Build 1000 rows with SRM defect (568 treatment vs 432 control) + stale cache + hotspot event
   const exp1Rows: ExperimentObservationRow[] = [];
   for (let i = 0; i < 1000; i += 1) {
     const group: 'treatment' | 'control' = i < 568 ? 'treatment' : 'control';
@@ -975,7 +857,7 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
         p95_lcp_ms: group === 'treatment' ? 1890 + rng() * 220 : 1780 + rng() * 180,
         bounce_rate: 0.36 + rng() * 0.05,
       },
-      versionMatched: group === 'control' ? true : i >= 120, // 88% overall version consistency < 95%
+      versionMatched: group === 'control' ? true : i >= 120,
       botFlagged: i % 47 === 0,
       contaminatedEventId: isHotspot ? 'CONTAM-HOTSPOT-01' : undefined,
     });
@@ -986,14 +868,14 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
       type: 'hotspot_page',
       occurredAt: '2026-11-26',
       affectedSharePct: 6.2,
-      description: 'Viral HackerNews thread on /en/docs/rate-limits/ inflated treatment arm by +190 completions.',
+      description: 'Social spike on /writing/2026/10/comment-101/ inflated treatment arm by +190 visits.',
     },
     {
       eventId: 'CONTAM-CDN-02',
       type: 'cdn_split_leak',
       occurredAt: '2026-11-19',
       affectedSharePct: 12.0,
-      description: 'Edge Vary header missed split cookie, serving stale control HTML to 120 treatment buckets.',
+      description: 'Cloudflare cache key missed split cookie, serving stale control HTML to 120 treatment buckets.',
     },
   ];
   const exp1Daily: ExperimentDailyPoint[] = Array.from({ length: 23 }, (_, d) => {
@@ -1028,33 +910,32 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
     dailySeries: exp1Daily,
   });
 
-  // Clean Experiment 2: Frozen Protocol + Passed SRM + Staggered Lag Respected + CUPED Adoption
   const exp2SpecBase: ExperimentSpec = {
     experimentId: 'EXP-2026-12B',
-    title: 'Version-Pinned Verification Block on API Error Docs',
-    hypothesis: 'Adding explicit version boundaries & health-check verification steps raises search CTR & task completion.',
+    title: 'Concise seoTitle & Architecture Diagram Summary on Projects',
+    hypothesis: 'Aligning seoTitle <= 60 cols and adding summary specs lifts organic CTR & reading depth.',
     unit: 'cluster',
     splitKey: 'topic_cluster_stratified_seed_20261214',
     expectedAllocationRatio: 0.5,
-    primaryMetric: 'qualified_task_completions_per_page',
+    primaryMetric: 'qualified_reads_per_page',
     guardrails: [
       { metric: 'p95_lcp_ms', maxDegradationPct: 5 },
       { metric: 'bounce_rate', maxDegradationPct: 5 },
     ],
-    preCovariateMetric: 'pre_14d_completions',
+    preCovariateMetric: 'pre_14d_reads',
     minWindowDays: 28,
     minPostIndexDays: 14,
     minVersionConsistency: 0.95,
     srmAlpha: 0.001,
     stopRules: 'Stop if SRM p < 0.001 or bounce rate degrades > 5%.',
     rollbackTrigger: 'Bounce rate +5% or p95 LCP +5% across 48h.',
-    owner: 'liyuk-platform',
+    owner: 'liyuk',
     deadline: '2026-12-15',
     timestamps: {
       deployed_at: '2026-11-10T00:00:00Z',
       crawled_at: '2026-11-12T00:00:00Z',
       indexed_at: '2026-11-16T00:00:00Z',
-      observed_at: '2026-12-08T00:00:00Z', // 22d post-index >= 14d!
+      observed_at: '2026-12-08T00:00:00Z',
     },
   };
   const exp2Spec: ExperimentSpec = {
@@ -1077,7 +958,7 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
         p95_lcp_ms: group === 'treatment' ? 1640 + rng() * 90 : 1630 + rng() * 90,
         bounce_rate: group === 'treatment' ? 0.31 + rng() * 0.03 : 0.33 + rng() * 0.03,
       },
-      versionMatched: i < 992, // 99.2% version match
+      versionMatched: i < 992,
       botFlagged: false,
     });
   }
@@ -1115,68 +996,68 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
   });
 
   // -------------------------------------------------------------------------
-  // 6. Traffic Incident Triage Packet & Idempotent Indexing Queue
+  // 5. 6-Step Traffic-Drop Triage & Indexing Queue around liyuk.com Routes
   // -------------------------------------------------------------------------
   const queueItems: IndexingQueueItem[] = [
-    { url: `${origin}/en/docs/rate-limits/`, contentVersionSha: shaRateCurrent, state: 'blocked', errorClass: 'page_state', attempts: 1, lastAttemptAt: '2026-12-10T09:14:00Z', evidenceNote: 'Live HTML contained unintended meta robots noindex from staging env leak.' },
-    { url: `${origin}/en/docs/webhook-signatures/`, contentVersionSha: shaWebhookCurrent, state: 'validated', errorClass: 'none', attempts: 1, lastAttemptAt: '2026-12-09T14:20:00Z', evidenceNote: 'Crawled + indexed + observed impressions in GSC.' },
-    { url: `${origin}/en/docs/oauth-pkce/`, contentVersionSha: shaOauthCurrent, state: 'acknowledged', errorClass: 'unknown', attempts: 1, lastAttemptAt: '2026-12-11T04:00:00Z', evidenceNote: 'IndexNow 202 accepted; awaiting Googlebot/Bingbot crawl confirmation (acknowledged != indexed).' },
-    { url: `${origin}/docs/gateway-errors/`, contentVersionSha: sha256Hex('gateway-errors').slice(0, 12), state: 'retry', errorClass: 'transient', attempts: 2, lastAttemptAt: '2026-12-11T06:15:00Z', evidenceNote: 'Upstream endpoint returned 429; exponential backoff scheduled.' },
-    { url: `${origin}/v1/limits`, contentVersionSha: sha256Hex('v1-limits').slice(0, 12), state: 'dead_letter', errorClass: 'request', attempts: 4, lastAttemptAt: '2026-12-10T22:00:00Z', evidenceNote: 'Non-canonical 2-hop redirect chain rejected by submission guard; routed to DLQ.' },
-    { url: `${origin}/en/docs/retry-backoff/`, contentVersionSha: sha256Hex('retry-backoff').slice(0, 12), state: 'indexed', errorClass: 'none', attempts: 1, lastAttemptAt: '2026-12-08T19:45:00Z', evidenceNote: 'Indexed with matching canonical and snippet.' },
-    { url: `${origin}/en/docs/api-keys/`, contentVersionSha: sha256Hex('api-keys').slice(0, 12), state: 'crawled', errorClass: 'none', attempts: 1, lastAttemptAt: '2026-12-11T01:30:00Z', evidenceNote: 'Googlebot fetched 200 OK; awaiting index selection.' },
-    { url: `${origin}/en/docs/streaming-sse/`, contentVersionSha: sha256Hex('streaming-sse').slice(0, 12), state: 'queued', errorClass: 'none', attempts: 0, lastAttemptAt: '2026-12-12T00:00:00Z', evidenceNote: 'Eligible update queued with idempotent version key.' },
+    { url: `${origin}/en/writing/2026/08/seo-technical-system/`, contentVersionSha: sha256Hex('seo-tech').slice(0, 12), state: 'blocked', errorClass: 'page_state', attempts: 1, lastAttemptAt: '2026-12-10T09:14:00Z', evidenceNote: 'Staging preview meta robots noindex leaked into build output.' },
+    { url: `${origin}/en/projects/2026/08/astro-fourfold/`, contentVersionSha: shaFourfold, state: 'validated', errorClass: 'none', attempts: 1, lastAttemptAt: '2026-12-09T14:20:00Z', evidenceNote: 'Crawled + indexed + impressions verified in GSC.' },
+    { url: `${origin}/en/projects/2026/08/quota-router/`, contentVersionSha: shaQuotaCurrent, state: 'acknowledged', errorClass: 'unknown', attempts: 1, lastAttemptAt: '2026-12-11T04:00:00Z', evidenceNote: 'IndexNow 202 accepted; awaiting Googlebot crawl confirmation.' },
+    { url: `${origin}/en/writing/2026/10/blog-rag-retrieval-experiment/`, contentVersionSha: shaBlogRag, state: 'retry', errorClass: 'transient', attempts: 2, lastAttemptAt: '2026-12-11T06:15:00Z', evidenceNote: 'Cloudflare WAF returned 429; exponential backoff scheduled.' },
+    { url: `${origin}/blog/rag-assistant`, contentVersionSha: sha256Hex('rag-loop').slice(0, 12), state: 'dead_letter', errorClass: 'request', attempts: 4, lastAttemptAt: '2026-12-10T22:00:00Z', evidenceNote: 'Redirect loop in migrations.csv rejected by submission guard.' },
+    { url: `${origin}/en/writing/2026/08/vless-reality-return-proxy-notes/`, contentVersionSha: sha256Hex('vless').slice(0, 12), state: 'indexed', errorClass: 'none', attempts: 1, lastAttemptAt: '2026-12-08T19:45:00Z', evidenceNote: 'Indexed with matching self-canonical and hreflang.' },
+    { url: `${origin}/writing/2025/02/gifting-question-framework/`, contentVersionSha: sha256Hex('gifting').slice(0, 12), state: 'crawled', errorClass: 'none', attempts: 1, lastAttemptAt: '2026-12-11T01:30:00Z', evidenceNote: 'Googlebot fetched 200 OK; awaiting re-index.' },
+    { url: `${origin}/en/writing/2026/12/ai-sixty-to-eighty/`, contentVersionSha: shaSixtyEighty, state: 'queued', errorClass: 'none', attempts: 0, lastAttemptAt: '2026-12-12T00:00:00Z', evidenceNote: 'Eligible update queued with content version key.' },
   ];
 
   const triagePacket = buildIncidentTriagePacket({
     incidentId: 'INC-2026-12-10',
-    title: 'Sudden -38% EN Docs Impression Drop on /en/docs/rate-limits/ Cluster',
+    title: 'Sample Incident Drill: -38% EN Impression Drop on /en/writing/2026/08/seo-* Cluster',
     detectedAt: '2026-12-10T11:30:00Z',
     affectedSampleCount: 4,
-    owner: 'sre-search-oncall',
+    owner: 'liyuk',
     steps: {
       deployments_config: {
         status: 'checked_unchanged',
-        source: 'git log & Cloudflare Workers release #842',
+        source: 'git log & Cloudflare Pages deploy #842',
         checkedAt: '2026-12-10T11:35:00Z',
-        summary: 'Edge routing worker unchanged since Dec 04; no redirect changes deployed.',
-        findings: ['Worker SHA 9c441a unchanged across affected window (negative evidence preserved).'],
+        summary: 'Cloudflare Pages _redirects unchanged since Dec 04; no routing regressions.',
+        findings: ['Deploy commit unchanged across affected window.'],
       },
       http_5xx_dns_cdn: {
         status: 'checked_unchanged',
-        source: 'Cloudflare Analytics & Synthetic TLS Probes',
+        source: 'Cloudflare Analytics & Synthetic Probes',
         checkedAt: '2026-12-10T11:42:00Z',
-        summary: '5xx rate 0.02%, DNS lookup < 18ms, no WAF block surge on /en/docs/.',
-        findings: ['Origin 200 OK rate 99.98% for Googlebot ASN 15169 (negative evidence preserved).'],
+        summary: '5xx rate 0.02%, DNS < 18ms, Googlebot ASN 15169 served 200 OK.',
+        findings: ['Origin 200 OK rate 99.98% for Googlebot.'],
       },
       robots_canonical_sitemap: {
         status: 'anomaly_found',
-        source: 'Live HTML Page Contract Replay + Sitemap Diff',
+        source: 'Build HTML Contract Gate + Sitemap Diff',
         checkedAt: '2026-12-10T11:48:00Z',
-        summary: 'Staging BUILD_NOINDEX=1 env leaked into Dec 09 docs build for 4 /en/docs/* routes while sitemap still listed them.',
+        summary: 'Preview noindex flag leaked into 4 /en/writing/2026/08/seo-* pages while sitemap-0.xml still listed them.',
         findings: [
-          '/en/docs/rate-limits/ served <meta name="robots" content="noindex, nofollow"> on Dec 09 02:10Z.',
-          'Canonical remained self-pointing, creating direct noindex vs sitemap contradiction.',
+          '/en/writing/2026/08/seo-technical-system/ served <meta name="robots" content="noindex">.',
+          'Canonical stayed self-pointing, creating direct noindex vs sitemap contradiction.',
         ],
       },
       crawl_and_index: {
         status: 'anomaly_found',
         source: 'URL Inspection API + Indexing Queue',
         checkedAt: '2026-12-10T12:00:00Z',
-        summary: 'Googlebot recrawled /en/docs/rate-limits/ at 04:22Z and dropped page from index due to noindex directive.',
-        findings: ['1/4 pages dropped from index immediately; 3/4 queued prior to recrawl.'],
+        summary: 'Googlebot recrawled /en/writing/2026/08/seo-technical-system/ and dropped page due to noindex.',
+        findings: ['1/4 pages de-indexed immediately; 3/4 queued before recrawl.'],
       },
       traffic_slices: {
         status: 'anomaly_found',
         source: 'GSC Page x Country x Device Slice',
         checkedAt: '2026-12-10T12:08:00Z',
-        summary: 'Drop is 100% isolated to the 4 EN docs URLs from Dec 09 build; zh-CN and other EN docs flat (+1.2%).',
+        summary: 'Impression drop isolated 100% to the 4 EN SEO articles; zh-CN counterparts stayed flat (+1.2%).',
       },
       search_status_background: {
         status: 'background_only',
         source: 'Google Search Status Dashboard',
         checkedAt: '2026-12-10T12:12:00Z',
-        summary: 'December 2026 Core Update began Dec 05 — strictly background context; root cause is Layer 3 noindex regression.',
+        summary: 'Dec 2026 Core Update ongoing (background context only; root cause is Layer 3 noindex regression).',
       },
     },
     indexingQueue: queueItems,
@@ -1186,13 +1067,24 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
     seed: DEMO_SEED,
     generatedAt: '2026-12-14T08:00:00Z',
     domain: origin,
-    robotsTxt: geoRobotsTxt,
-    botLogRows: syntheticBotLogs,
+    robotsTxt: LIYUK_ROBOTS_TXT,
+    botLogRows: sampleBotLogs,
     geoReport,
     botLogReport,
     ledgerReport,
     contractReport,
     migrationReport,
+    siteAuditIssues,
+    realSnapshotMeta: {
+      realUrlCount: REAL_LIYUK_ARTICLES.length * 2,
+      fixtureCount: STAGING_REGRESSION_FIXTURES.length * 2,
+      telemetryNoteEn:
+        '44 real public liyuk.com URLs + 4 staging PR URLs (3 regression fixtures). GSC metrics, bot logs & experiment series are sample telemetry until you import local files.',
+      telemetryNoteZh:
+        '内置 44 个真实已发布 liyuk.com URL + 4 个 Staging PR 页面（含 3 个回归测试样本）；GSC 点击、爬虫日志与实验曲线为示例遥测，拖入本地文件即刻切换真实分析。',
+      sampleGscNoteEn: 'Sample GSC telemetry mapped to liyuk.com routes — drop your own Queries.csv anytime.',
+      sampleGscNoteZh: '当前为基于 liyuk.com 路由的示例 GSC 遥测数据 —— 拖入本地 Queries.csv 即可切换真实分析。',
+    },
     experiments: [exp1Result, exp2Result],
     triagePacket,
   };

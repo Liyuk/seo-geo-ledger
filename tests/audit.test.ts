@@ -6,6 +6,9 @@ import test from 'node:test';
 import {
   auditMigrationRules,
   auditPages,
+  auditSingleHtmlString,
+  auditSitemapXmlString,
+  buildSiteAuditIssues,
   parseMigrationCsv,
   readImageSize,
   verifyLiveMigrationHops,
@@ -253,4 +256,100 @@ test('auditPages validates optional llms.txt for dist existence, noindex exclusi
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
+});
+
+test('auditSingleHtmlString and auditSitemapXmlString detect title width, asymmetric hreflang, and foreign sitemap URLs', () => {
+  const htmlRes = auditSingleHtmlString({
+    html: '<!doctype html><html lang="en"><head><title>Staging PR: Astro Fourfold Static Blog Deployment & SEO Guide (2026)</title><meta name="description" content="Short summary."><link rel="canonical" href="https://liyuk.com/en/test/"><link rel="alternate" hreflang="en" href="https://liyuk.com/en/test/"></head><body><main><h1>Test</h1><p>Readable SSR body copy that exceeds minimum character threshold.</p></main></body></html>',
+    origin: 'https://liyuk.com',
+  });
+  assert.equal(htmlRes.record.titleWidth, 68);
+  assert.equal(htmlRes.record.status, 'Fail');
+  assert.ok(htmlRes.record.issues.some((i) => i.code === 'TITLE_OVER_BUDGET'));
+  assert.ok(htmlRes.record.issues.some((i) => i.code === 'HREFLANG_ASYMMETRIC'));
+  assert.ok(htmlRes.fixSnippets.some((f) => f.code === 'HREFLANG_ASYMMETRIC'));
+
+  const smRes = auditSitemapXmlString({
+    xml: '<urlset><url><loc>https://liyuk.com/a/</loc></url><url><loc>https://liyuk.com/a/</loc></url><url><loc>https://other.example/b/</loc></url></urlset>',
+    origin: 'https://liyuk.com',
+    knownRoutes: new Set(['/a/']),
+  });
+  assert.equal(smRes.validOriginUrls, 1);
+  assert.equal(smRes.duplicateUrls.length, 1);
+  assert.equal(smRes.foreignOriginUrls.length, 1);
+});
+
+test('buildSiteAuditIssues groups errors, warnings, and notices with actionable fix snippets', () => {
+  const migReport = auditMigrationRules(
+    parseMigrationCsv([
+      'old_url,new_url,action,reason,canonical_target,owner,test_case,rollback_note',
+      '/a,/b,redirect_301,loop 1,/b,eng,test,revert',
+      '/b,/a,redirect_301,loop 2,/a,eng,test,revert',
+    ].join('\n')),
+  );
+  const issues = buildSiteAuditIssues({
+    contractReport: {
+      origin: 'https://liyuk.com',
+      distDir: 'dist',
+      titleBudget: 60,
+      checkedPages: 2,
+      indexablePages: 2,
+      noindexPages: 0,
+      passCount: 1,
+      failCount: 1,
+      sitemapUrls: 2,
+      robotsTxtPresent: true,
+      robotsSitemapValid: true,
+      llmsTxtPresent: false,
+      llmsTxtReport: {
+        present: false,
+        navigationHygieneNotice: '',
+        totalLinks: 0,
+        validCount: 0,
+        deadLinkCount: 0,
+        noindexLinkCount: 0,
+        canonicalMismatchCount: 0,
+        foreignLinkCount: 0,
+        links: [],
+      },
+      pages: [
+        {
+          route: '/short/',
+          file: 'dist/short/index.html',
+          locale: 'en',
+          lang: 'en',
+          title: 'Fourfold',
+          seoTitle: 'Fourfold',
+          titleWidth: 8,
+          titleWithinBudget: true,
+          description: 'A'.repeat(175),
+          canonical: 'https://liyuk.com/short/',
+          canonicalValid: true,
+          noindex: false,
+          inSitemap: true,
+          h1Count: 1,
+          h1Text: 'Fourfold',
+          ssrBodyChars: 200,
+          ssrReadable: true,
+          soft404Suspected: false,
+          hreflangAlternates: {},
+          hreflangSymmetric: true,
+          jsonLdTypes: ['WebSite', 'WebPage'],
+          jsonLdValid: true,
+          ogComplete: true,
+          ogImage: '',
+          ogImageDims: null,
+          status: 'Pass',
+          issues: [],
+        },
+      ],
+      errors: [],
+      warnings: [],
+    },
+    migrationReport: migReport,
+  });
+
+  assert.ok(issues.some((i) => i.code === 'MIGRATION_REDIRECT_LOOP' && i.severity === 'error'));
+  assert.ok(issues.some((i) => i.code === 'META_DESCRIPTION_TOO_LONG' && i.severity === 'warning'));
+  assert.ok(issues.some((i) => i.code === 'SHORT_SEO_TITLE' && i.severity === 'notice'));
 });

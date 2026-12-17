@@ -793,8 +793,31 @@ export interface IncidentTriagePacket {
 }
 
 // ---------------------------------------------------------------------------
-// 5. Synthetic Dashboard Bundle
+// 5. Site Audit Issues & Dashboard Bundle
 // ---------------------------------------------------------------------------
+
+export type SiteAuditIssueSeverity = 'error' | 'warning' | 'notice';
+
+export interface SiteAuditIssueAffectedUrl {
+  route: string;
+  detail: string;
+  isFixture?: boolean;
+}
+
+export interface SiteAuditIssueGroup {
+  id: string;
+  severity: SiteAuditIssueSeverity;
+  code: string;
+  titleEn: string;
+  titleZh: string;
+  descEn: string;
+  descZh: string;
+  affectedUrls: SiteAuditIssueAffectedUrl[];
+  pctOfCrawled: number;
+  fixSnippet: string;
+  fixNoteEn: string;
+  fixNoteZh: string;
+}
 
 export interface DemoDatasetBundle {
   seed: number;
@@ -807,6 +830,15 @@ export interface DemoDatasetBundle {
   ledgerReport: LedgerReport;
   contractReport: PageContractReport;
   migrationReport: MigrationAuditReport;
+  siteAuditIssues?: SiteAuditIssueGroup[];
+  realSnapshotMeta?: {
+    realUrlCount: number;
+    fixtureCount: number;
+    telemetryNoteEn: string;
+    telemetryNoteZh: string;
+    sampleGscNoteEn: string;
+    sampleGscNoteZh: string;
+  };
   experiments: ExperimentCheckResult[];
   triagePacket: IncidentTriagePacket;
 }

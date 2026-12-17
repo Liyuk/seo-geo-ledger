@@ -39,13 +39,16 @@ jobs:
             const d = await m.buildSyntheticDemoDataset();
             if (
               d.seed !== 20261214 ||
+              d.domain !== "https://liyuk.com" ||
               d.contractReport.checkedPages !== 48 ||
               !d.contractReport.llmsTxtReport.present ||
               d.ledgerReport.totalQueries !== 180 ||
               d.geoReport.totalRuns !== 36 ||
               d.geoReport.metrics.foundInRate.numerator <= 0 ||
-              d.botLogReport.mismatchCount <= 0
+              d.botLogReport.mismatchCount <= 0 ||
+              d.migrationReport.cycles.length <= 0 ||
+              (d.siteAuditIssues?.length ?? 0) < 6
             ) {
-              throw new Error("Synthetic demo invariant mismatch");
+              throw new Error("Real-site snapshot demo invariant mismatch");
             }
           })'
