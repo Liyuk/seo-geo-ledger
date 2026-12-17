@@ -800,6 +800,8 @@ export interface DemoDatasetBundle {
   seed: number;
   generatedAt: string;
   domain: string;
+  robotsTxt?: string;
+  botLogRows?: BotAccessLogRow[];
   geoReport: GeoEvaluationReport;
   botLogReport: BotLogAuditReport;
   ledgerReport: LedgerReport;

@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -54,7 +54,7 @@ function hasFlag(args: string[], name: string): boolean {
 
 function usage(): string {
   return [
-    'seo-geo-ledger v1.1.0 — Evidence-first SEO & GEO engineering toolkit',
+    'seo-geo-ledger v1.2.0 — Evidence-first SEO & GEO engineering toolkit',
     '',
     'Commands:',
     '  audit-pages   --dist <dir> --origin <url> [--migrations <csv>] [--live] [--title-budget 60] [--json]',
@@ -330,6 +330,7 @@ export async function runCli(argv: string[]): Promise<number> {
     await writeFile(path.join(outDir, '.nojekyll'), '');
 
     const assetsTarget = path.join(outDir, 'assets');
+    await rm(assetsTarget, { recursive: true, force: true });
     await cp(webOutDir, assetsTarget, { recursive: true });
     await writeFile(
       path.join(outDir, 'index.html'),

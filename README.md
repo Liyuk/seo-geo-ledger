@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-0f766e.svg)](LICENSE)
 [![Node 24](https://img.shields.io/badge/Node-24.18.0-339933.svg)](.node-version)
 
-[Live Interactive 4-Tab Demo (Seed = 20261214)](https://liyuk.github.io/seo-geo-ledger/) · [中文文档 (README.zh-CN.md)](README.zh-CN.md) · [Competitive Landscape](docs/COMPETITIVE_LANDSCAPE.md) · [Project Engineering Story (ZH)](docs/PROJECT_STORY.md)
+[Live Interactive 4-Tab Ledger](https://liyuk.github.io/seo-geo-ledger/) · [中文文档 (README.zh-CN.md)](README.zh-CN.md) · [Competitive Landscape](docs/COMPETITIVE_LANDSCAPE.md) · [Project Engineering Story (ZH)](docs/PROJECT_STORY.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ---
 
@@ -18,9 +18,20 @@ Most search and generative-answer tooling splits into disconnected layers or hid
 2. **One-shot prompt checks mistake stochasticity for signal.** Calling ChatGPT or Perplexity once and printing `✅ CITED` confuses random LLM sampling variance and search crawl lag with real content uplift.
 3. **Static site builds, GSC demand ledgers, and experiments live in separate silos.** Pre-deploy HTML contracts, append-only Search Console queries, December 2026 GenAI API aggregates (which omit rank position), and Sample Ratio Mismatch (SRM) gates need one local-first ledger that never leaks private query logs into `dist/`.
 
-`seo-geo-ledger` connects all four layers in **Node 24 + strict TypeScript** with **zero runtime dependencies** and **zero external CDN dependencies**.
+`seo-geo-ledger` connects all four layers in **Node 24 + strict TypeScript** with **zero runtime dependencies** and **zero external CDN dependencies** — and runs a **100% browser-local file dropzone** so you can inspect your own Search Console `Queries.csv`, `robots.txt`, `llms.txt`, and CDN bot logs `.jsonl` with zero server uploads.
 
 ![GEO Evidence State Machine & Audit Integrity Guard Dashboard](docs/screenshots/hero.webp)
+
+---
+
+## 100% Browser-Local Workflow (Zero Upload)
+
+Open the [interactive ledger](https://liyuk.github.io/seo-geo-ledger/) (or serve `docs/` locally) and drop or select local files directly in the browser:
+
+- **Google Search Console `Queries.csv`:** Supports both English (`Top queries,Clicks,Impressions,CTR,Position`) and Chinese (`热门查询,点击次数,展示次数,点击率,排名`) exports, dynamically recalculating KPI cards, rank-bucket median CTR baselines, `sprint`/`low-ctr`/`cannibalization`/`content gap` flags, and the 3-Question Answerability Gate.
+- **`robots.txt` & `llms.txt`:** Live re-evaluates RFC 9309 crawler policy coverage across search, training, and user-triggered AI bots alongside `llms.txt` navigation hygiene (`dist/` existence, non-`noindex`, canonical match).
+- **CDN / Server Bot Logs (`.jsonl`):** Live recomputes the AI crawler matrix and policy-vs-actual mismatches (`Disallowed → 200`, `Allowed → WAF 403/429`).
+- **Instant Testing Helpers:** Click **Download Sample CSV** (EN/ZH) to inspect or test immediately, and **Reset Sample Data** to restore the deterministic baseline at any time.
 
 ---
 
@@ -105,11 +116,20 @@ node bin/seo-geo-ledger.mjs exp triage --packet incident.json --json
 node bin/seo-geo-ledger.mjs --mcp
 ```
 
+## Programmatic Package Exports
+
+```ts
+import { auditPages, auditMigrationRules } from 'seo-geo-ledger/audit';
+import { evaluateGeoLedger, analyzeBotLogs, auditRobotsPolicies } from 'seo-geo-ledger/geo';
+import { parseGscCsv, buildLedgerReport } from 'seo-geo-ledger/ledger';
+import { evaluateExperimentProtocol, buildIncidentTriagePacket } from 'seo-geo-ledger/experiments';
+```
+
 ---
 
 ## Competitor Capabilities Fused vs Intentionally Excluded
 
-| Reference Tool | Capabilities Fused in `seo-geo-ledger` (`v1.1.0`) | Intentionally Excluded (and Why) |
+| Reference Tool | Capabilities Fused in `seo-geo-ledger` (`v1.2.0`) | Intentionally Excluded (and Why) |
 |---|---|---|
 | **geo-seo-claude** | AI crawler `robots.txt` checks & optional `llms.txt` inspection (bounded as navigation hygiene) | **Composite `0–100` GEO scores & agency PDF sales funnels** — vanity scores mask contradicted claims and `robots.txt`-skipped false passes |
 | **Elmo** | Re-derivable raw answers, `fanOutQueries[]` sub-query fan-outs, read-only MCP interface | **Docker + PostgreSQL + browser scraper runtime** — keeps the repo zero-runtime-dep and git-native |
@@ -130,6 +150,9 @@ See [docs/COMPETITIVE_LANDSCAPE.md](docs/COMPETITIVE_LANDSCAPE.md) for the full 
 
 ---
 
-## License
+## Contributing, Security & License
 
-MIT — see [LICENSE](LICENSE).
+- [CONTRIBUTING.md](CONTRIBUTING.md) — Local verification, engineering invariants, and crawler rule updates
+- [SECURITY.md](SECURITY.md) — Privacy boundaries and vulnerability reporting
+- [CHANGELOG.md](CHANGELOG.md) — Release history (`v1.2.0`)
+- MIT — see [LICENSE](LICENSE).

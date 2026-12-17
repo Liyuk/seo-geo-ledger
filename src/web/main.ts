@@ -1,4 +1,14 @@
+import {
+  applyBotLogsToBundle,
+  applyGscCsvToBundle,
+  applyLlmsTxtToBundle,
+  applyRobotsTxtToBundle,
+  createSampleGscCsv,
+  detectLocalImportKind,
+  type LocalImportSummary,
+} from '../shared/browser-import.ts';
 import type {
+  BotAccessLogRow,
   DemoDatasetBundle,
   GeoObservationRecord,
   KeywordMatchResult,
@@ -601,7 +611,7 @@ function renderLedgerTab(data: DemoDatasetBundle, state: AppState): string {
             <div class="inspector-k">${esc(t.q3OwnerExit)}</div>
             <div class="inspector-v"><span class="badge ${selectedMatch.answerabilityGate.q3_ownershipAndExit.passed ? 'b-pass' : 'b-fail'}">${esc(selectedMatch.answerabilityGate.q3_ownershipAndExit.passed ? t.passBadge : t.blockedBadge)}</span> ${esc(selectedMatch.answerabilityGate.q3_ownershipAndExit.detail)}</div>
             <div class="inspector-k">${esc(t.observedUrls)}</div>
-            <div class="inspector-v">${selectedMatch.pages.map((p) => `<div class="mono">${esc(p.page)} (${p.impressions} imp, pos ${p.position.toFixed(1)})</div>`).join('')}</div>
+            <div class="inspector-v">${selectedMatch.pages.map((p) => `<div class="mono">${esc(p.page || (lang === 'zh' ? '(CSV 未含 Page 列)' : '(no Page column in CSV)'))} (${p.impressions} imp, pos ${p.position.toFixed(1)})</div>`).join('')}</div>
             <div class="inspector-k">${esc(t.internalLinks)}</div>
             <div class="inspector-v">${selectedMatch.linkOpportunities.length ? selectedMatch.linkOpportunities.map((u) => `<span class="mono">${esc(u)}</span>`).join(', ') : `<span style="color:var(--ink-faint)">${esc(t.noLinkOpps)}</span>`}</div>
           </div>
@@ -962,10 +972,62 @@ function renderExperimentsTab(data: DemoDatasetBundle, state: AppState): string 
   `;
 }
 
+function renderImportBar(
+  state: AppState,
+  summaries: LocalImportSummary[],
+  importError: string | null,
+): string {
+  const dict = getDict(state.lang);
+  const ib = dict.importBar;
+  const hasStatus = summaries.length > 0 || Boolean(importError);
+
+  return `
+    <section class="import-bar" id="local-dropzone" aria-label="${esc(ib.importBtn)}">
+      <div class="import-row">
+        <div class="import-lead">
+          <label for="local-file-input" class="btn btn-vermilion">${esc(ib.importBtn)}</label>
+          <input id="local-file-input" type="file" multiple accept=".csv,.txt,.jsonl,.ndjson,.json" class="sr-only">
+          <span class="import-desc">${esc(ib.dropHint)}</span>
+          <span class="import-formats">
+            <span class="format-tag">Queries.csv</span>
+            <span class="format-tag">robots.txt</span>
+            <span class="format-tag">llms.txt</span>
+            <span class="format-tag">bot-logs.jsonl</span>
+          </span>
+          <span class="mono" style="font-size:11px;color:var(--ink-faint);">${esc(ib.privacyNote)}</span>
+        </div>
+        <div class="import-actions">
+          <button type="button" class="btn" id="btn-download-sample-csv">${esc(ib.downloadSampleBtn)}</button>
+          <button type="button" class="btn" id="btn-reset-sample">${esc(ib.resetBtn)}</button>
+        </div>
+      </div>
+      ${
+        hasStatus
+          ? `<div class="import-status-row">
+              ${summaries
+                .map(
+                  (s) =>
+                    `<span class="import-chip">✓ ${esc(s.filename)} — ${esc(state.lang === 'zh' ? s.detailZh : s.detailEn)}</span>`,
+                )
+                .join('')}
+              ${importError ? `<span class="import-error" role="alert">${esc(importError)}</span>` : ''}
+            </div>`
+          : ''
+      }
+    </section>
+  `;
+}
+
 function mount(): void {
-  const data = loadEmbeddedData();
+  const baseData = loadEmbeddedData();
   const root = document.getElementById('app');
   if (!root) return;
+
+  let data: DemoDatasetBundle = baseData;
+  let activeRobotsTxt = baseData.robotsTxt ?? '';
+  let activeBotLogRows: BotAccessLogRow[] = baseData.botLogRows ?? [];
+  let importedSummaries: LocalImportSummary[] = [];
+  let importError: string | null = null;
 
   const state: AppState = {
     tab: initialTab(),
@@ -986,6 +1048,17 @@ function mount(): void {
   };
 
   const render = () => {
+    const activeEl = document.activeElement as HTMLInputElement | null;
+    const focusId = activeEl?.id;
+    const selStart =
+      focusId === 'f-geo-query' || focusId === 'f-ledger-search'
+        ? activeEl?.selectionStart ?? null
+        : null;
+    const selEnd =
+      focusId === 'f-geo-query' || focusId === 'f-ledger-search'
+        ? activeEl?.selectionEnd ?? null
+        : null;
+
     const dict = getDict(state.lang);
     document.documentElement.setAttribute('data-theme', state.theme);
     document.documentElement.setAttribute('lang', state.lang === 'zh' ? 'zh-CN' : 'en');
@@ -1008,15 +1081,16 @@ function mount(): void {
       <div class="shell">
         <header class="topbar">
           <div class="brand-block">
-            <h1>
-              seo-geo-ledger
-              <span class="pill pill-guard">${esc(dict.noScorePill)}</span>
-            </h1>
-            <p>${esc(dict.brandSubtitle)} (<span class="mono">${esc(data.domain)}</span>)</p>
+            <div class="editorial-kicker">${esc(dict.editorialKicker)}</div>
+            <h1>seo-geo-ledger</h1>
+            <p>${esc(dict.brandSubtitle)}</p>
           </div>
           <div class="topbar-meta">
-            <span class="pill">${esc(dict.seedLabel)} = ${data.seed}</span>
-            <span class="pill">${esc(dict.summaryCounts(data.contractReport.checkedPages, data.ledgerReport.totalQueries, data.geoReport.totalRuns))}</span>
+            ${
+              importedSummaries.length > 0
+                ? `<span class="pill pill-local">${esc(dict.localActivePill(importedSummaries.length))}</span>`
+                : `<span class="pill">${esc(dict.summaryCounts(data.contractReport.checkedPages, data.ledgerReport.totalQueries, data.geoReport.totalRuns))}</span>`
+            }
             <button type="button" class="btn" id="lang-toggle" aria-label="Switch language">${state.lang === 'zh' ? 'EN / 中文' : '中文 / EN'}</button>
             <button type="button" class="btn" id="theme-toggle">${esc(state.theme === 'light' ? dict.darkMode : dict.lightMode)}</button>
           </div>
@@ -1030,17 +1104,144 @@ function mount(): void {
             .join('')}
         </nav>
 
+        ${renderImportBar(state, importedSummaries, importError)}
+
         <main>${body}</main>
       </div>
     `;
 
-    bindEvents(render, state);
+    bindEvents(render, state, {
+      onFiles: async (files: FileList | File[]) => {
+        const list = Array.from(files);
+        if (list.length === 0) return;
+        const ib = getDict(state.lang).importBar;
+        importError = null;
+        const touchedTabs = new Set<TabId>();
+
+        for (const file of list) {
+          try {
+            const text = await file.text();
+            const kind = detectLocalImportKind(file.name, text);
+            if (kind === 'unknown') {
+              importError = ib.unsupportedFile(file.name);
+              continue;
+            }
+            if (kind === 'gsc-csv') {
+              const res = applyGscCsvToBundle(data, text, file.name);
+              data = res.bundle;
+              state.ledgerFlag = 'all';
+              state.ledgerLocale = 'all';
+              state.ledgerSearch = '';
+              state.selectedKeyword = data.ledgerReport.matches[0]?.keyword ?? null;
+              importedSummaries = [
+                ...importedSummaries.filter((s) => s.kind !== 'gsc-csv'),
+                res.summary,
+              ];
+              touchedTabs.add('ledger');
+            } else if (kind === 'robots-txt') {
+              activeRobotsTxt = text;
+              const res = applyRobotsTxtToBundle(
+                data,
+                baseData.geoReport,
+                text,
+                activeBotLogRows,
+                file.name,
+              );
+              data = res.bundle;
+              importedSummaries = [
+                ...importedSummaries.filter((s) => s.kind !== 'robots-txt'),
+                res.summary,
+              ];
+              touchedTabs.add('geo');
+            } else if (kind === 'llms-txt') {
+              const res = applyLlmsTxtToBundle(data, text, file.name);
+              data = res.bundle;
+              importedSummaries = [
+                ...importedSummaries.filter((s) => s.kind !== 'llms-txt'),
+                res.summary,
+              ];
+              touchedTabs.add('contract');
+            } else if (kind === 'bot-logs-jsonl') {
+              const res = applyBotLogsToBundle(data, text, activeRobotsTxt, file.name);
+              data = res.bundle;
+              activeBotLogRows = res.rows;
+              importedSummaries = [
+                ...importedSummaries.filter((s) => s.kind !== 'bot-logs-jsonl'),
+                res.summary,
+              ];
+              touchedTabs.add('geo');
+            }
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            importError = ib.parseFailed(file.name, msg);
+          }
+        }
+
+        if (touchedTabs.size === 1) {
+          const [onlyTab] = touchedTabs;
+          if (onlyTab) {
+            state.tab = onlyTab;
+            syncUrl(onlyTab, state.lang);
+          }
+        }
+        render();
+      },
+      onDownloadSampleCsv: () => {
+        const csv = createSampleGscCsv(state.lang);
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = state.lang === 'zh' ? 'gsc-queries-sample-zh.csv' : 'gsc-queries-sample.csv';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      },
+      onResetSample: () => {
+        data = baseData;
+        activeRobotsTxt = baseData.robotsTxt ?? '';
+        activeBotLogRows = baseData.botLogRows ?? [];
+        importedSummaries = [];
+        importError = null;
+        state.geoEngine = 'all';
+        state.geoState = 'all';
+        state.geoQuery = '';
+        state.selectedEvidenceId = null;
+        state.ledgerFlag = 'all';
+        state.ledgerLocale = 'all';
+        state.ledgerSearch = '';
+        state.selectedKeyword = null;
+        state.contractLocale = 'all';
+        state.contractStatus = 'all';
+        state.selectedRoute = null;
+        render();
+      },
+    });
+
+    if (focusId === 'f-geo-query' || focusId === 'f-ledger-search') {
+      const nextInput = document.getElementById(focusId) as HTMLInputElement | null;
+      if (nextInput) {
+        nextInput.focus();
+        if (selStart !== null && selEnd !== null) {
+          nextInput.setSelectionRange(selStart, selEnd);
+        }
+      }
+    }
   };
 
   render();
 }
 
-function bindEvents(render: () => void, state: AppState): void {
+function bindEvents(
+  render: () => void,
+  state: AppState,
+  handlers: {
+    onFiles: (files: FileList | File[]) => Promise<void>;
+    onDownloadSampleCsv: () => void;
+    onResetSample: () => void;
+  },
+): void {
   document.getElementById('theme-toggle')?.addEventListener('click', () => {
     state.theme = state.theme === 'light' ? 'dark' : 'light';
     render();
@@ -1050,6 +1251,46 @@ function bindEvents(render: () => void, state: AppState): void {
     state.lang = state.lang === 'en' ? 'zh' : 'en';
     syncUrl(state.tab, state.lang);
     render();
+  });
+
+  const fileInput = document.getElementById('local-file-input') as HTMLInputElement | null;
+  fileInput?.addEventListener('change', () => {
+    if (fileInput.files && fileInput.files.length > 0) {
+      void handlers.onFiles(fileInput.files);
+    }
+  });
+
+  const dropzone = document.getElementById('local-dropzone');
+  if (dropzone) {
+    dropzone.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('drag-over');
+    });
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('drag-over');
+    });
+    dropzone.addEventListener('dragleave', (e) => {
+      if (!dropzone.contains(e.relatedTarget as Node | null)) {
+        dropzone.classList.remove('drag-over');
+      }
+    });
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('drag-over');
+      const files = e.dataTransfer?.files;
+      if (files && files.length > 0) {
+        void handlers.onFiles(files);
+      }
+    });
+  }
+
+  document.getElementById('btn-download-sample-csv')?.addEventListener('click', () => {
+    handlers.onDownloadSampleCsv();
+  });
+
+  document.getElementById('btn-reset-sample')?.addEventListener('click', () => {
+    handlers.onResetSample();
   });
 
   for (const btn of document.querySelectorAll<HTMLElement>('[data-tab]')) {

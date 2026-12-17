@@ -1,0 +1,43 @@
+name: AI Crawler Rule Update
+description: Propose a new or updated AI/search crawler User-Agent, category, or RFC 9309 robots.txt / CDN log matching rule.
+title: "[Crawler Rule]: "
+labels: ["crawler-rules", "enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        `seo-geo-ledger` tracks search, model training, and user-triggered AI crawlers separately in `src/geo/robots.ts` and `src/geo/bot-logs.ts`.
+  - type: input
+    id: user_agent
+    attributes:
+      label: Crawler User-Agent Token
+      description: Exact product token as documented by the operator (used for RFC 9309 longest-match & log matching).
+      placeholder: "e.g. OAI-SearchBot"
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Crawler Category
+      options:
+        - search
+        - training
+        - user-triggered
+    validations:
+      required: true
+  - type: input
+    id: doc_url
+    attributes:
+      label: Official Operator Documentation URL
+      description: Link to the vendor's official crawler documentation or IP/ASN verification specification.
+      placeholder: "https://..."
+    validations:
+      required: true
+  - type: textarea
+    id: sample_log
+    attributes:
+      label: Sample User-Agent String & Verification Notes
+      description: Provide an example HTTP User-Agent header, official ASN/rDNS behavior, or robots.txt edge case.
+      render: text
+    validations:
+      required: true

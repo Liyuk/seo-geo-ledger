@@ -19,7 +19,7 @@ tags: [seo, technical-seo, ai, observability, reliability, metrics, open-source,
 translationKey: 2026/12/seo-geo-ledger
 ---
 
-[GitHub 仓库](https://github.com/Liyuk/seo-geo-ledger) · [在线交互式 4 标签 Demo（Seed = 20261214）](https://liyuk.github.io/seo-geo-ledger/) · [v1.0.0 发布说明](https://github.com/Liyuk/seo-geo-ledger/releases/tag/v1.0.0)
+[GitHub 仓库](https://github.com/Liyuk/seo-geo-ledger) · [在线交互式 4 标签工作台](https://liyuk.github.io/seo-geo-ledger/) · [v1.2.0 发布说明](https://github.com/Liyuk/seo-geo-ledger/releases/tag/v1.2.0)
 
 今年八月我在个人站里连续写了五篇搜索增长工程笔记，从技术 SEO 页面合同、提交与收录状态机、关键词需求台账，一直追到 SEO 实验时间线和从 SEO 到 GEO 的证据核验。当时站里也已经跑着几套脚本：`audit-seo.mjs` 拦住上线前的页面元数据事故，`seo-signals.mjs` 与 `seo-match.mjs` 负责把 Google Search Console 数据写进本地 JSONL 再生成每周机会报告。
 
@@ -82,7 +82,7 @@ flowchart LR
 
 ### 融合的竞品能力 vs 刻意排除的边界
 
-`v1.1.0` 吸收了上述工具里经得起工程检验的三项关键能力，同时把误导性的商业外壳挡在门外：
+`v1.2.0` 吸收了上述工具里经得起工程检验的关键能力，同时把误导性的商业外壳挡在门外：
 
 | 来源工具 | 融合进 `seo-geo-ledger` 的能力 | 刻意排除与原因 |
 |---|---|---|
@@ -93,9 +93,19 @@ flowchart LR
 | **Unlighthouse** | 全站构建产物的模板级自动化巡检门禁 | **基础元数据检查对 Chromium 的重依赖** —— `audit-pages` 纯静态分析毫秒级进 CI |
 | **Screaming Frog** | Canonical、双向 `hreflang`、重定向链/死循环与 301 迁移 `Mapping Coverage` | **桌面端按席位授权与手工导出** —— 转为可进 CI 的静态构建与迁移 CSV 门禁 |
 
-## 用 Seed = 20261214 合成数据跑通四个工作台
+## 100% 浏览器本地文件导入与编辑台账视图（v1.2.0）
 
-为了让仓库克隆下来就能直接验证所有边界逻辑（而不依赖真实隐私账本或付费 API Key），项目内置了确定性合成数据生成器 `src/demo/synthetic-dataset.ts`（固定种子 `Seed = 20261214`），并在构建 `docs/index.html` 时把 48 个双语页面直接喂给真实的 `auditPages()` 引擎现算。从 `v1.1.0` 起，整个交互式看板支持顶部 `中文 / EN` 一键切换和 `?lang=zh|en` URL 参数。
+最初版本只提供 CLI 离线运行和内置合成数据演示。但在真实排查场景里，工程师往往手里正握着刚从 Google Search Console 导出的 `Queries.csv`、准备修改的 `robots.txt` / `llms.txt`，或者一段从 Cloudflare 导出的 `.jsonl` 爬虫日志——如果每次都要先建目录跑一遍 CLI，上手门槛还是太高；而如果把原始 GSC 查询上传到某个第三方 Web 后端解析，又违背了本项目“私有搜索日志绝不离开本地”的底线。
+
+因此在 `v1.2.0` 中，我们将 GSC CSV 解析、排名分桶中位数计算、三问可回答性门禁（`src/ledger/gsc-core.ts`）以及 `llms.txt` 导航卫生校验（`src/audit/llms-core.ts`）拆成**零 Node.js 依赖的纯 TypeScript 核心模块**，与 `src/geo/robots.ts`、`src/geo/bot-logs.ts` 一起直接编译给浏览器复用：
+
+- **100% 浏览器本地解析（零上传）：** 拖入或选择 `Queries.csv`（同时兼容英文表头 `Top queries,Clicks,Impressions,CTR,Position` 与中文表头 `热门查询,点击次数,展示次数,点击率,排名`）、`robots.txt`、`llms.txt` 或 `.jsonl` 访问日志，全部通过 `File.text()` 在浏览器内存就地重算，动态刷新所有 KPI 卡片、查询机会台账、内容缺口与三问门禁、AI 爬虫策略矩阵和日志偏差清单。
+- **保持同一条审计底线：** 浏览器重算 `robots.txt` 时同样遵守 Audit Integrity Guard——原本因 `403/429` WAF 被拦的样本不会变成通过，被新规则 `Disallow` 的路径会立刻降级为 `Excluded`，而原本被 `robots.txt` 排除但没有历史回答快照的样本放开后也只会标记为 `Unknown`，绝不替人伪造回答内容。
+- **内置一键测试与重置：** 顶部工作条提供 **下载示例 CSV / Download Sample CSV**（按当前语言自动生成真实格式的 EN/ZH GSC 示例表）与 **恢复示例数据 / Reset Sample Data**，不用翻找真实文件就能立刻走完导入与重置闭环。
+
+## 用确定性合成基线跑通四个工作台
+
+为了让仓库克隆下来就能直接验证所有边界逻辑（而不依赖真实隐私账本或付费 API Key），项目内置了确定性合成数据生成器 `src/demo/synthetic-dataset.ts`（固定种子 `Seed = 20261214`），并在构建 `docs/index.html` 时把 48 个双语页面直接喂给真实的 `auditPages()` 引擎现算。整个交互式看板采用暖新闻纸底色与等宽数字排版，支持顶部 `中文 / EN` 一键切换和 `?lang=zh|en` URL 参数。
 
 ### Tab 1：GEO 证据状态机、`Found-in` 与爬虫日志守卫
 
@@ -132,7 +142,7 @@ flowchart LR
 
 ## 当前进度、限制与明确不做的边界
 
-当前 `v1.1.0` 已在本地与 GitHub Actions（Node 24）跑通 `20` 项单元测试与集成测试、`tsc --noEmit` 双目标类型检查和中英双语交互式静态 Demo 构建，并打包了只读 `--mcp` stdio 服务（`geo_eval_summary`、`geo_robots_check`、`geo_bot_logs_analyze`、`audit_pages_summary`、`ledger_opportunity_summary`、`experiment_gate_check`）。
+当前 `v1.2.0` 已在本地与 GitHub Actions（Node 24）跑通 `23` 项单元测试与集成测试、三目标 `tsc --noEmit` 类型检查、无头 Chromium 交互式端到端验证、`npm pack` 运行时精简打包以及中英双语浏览器本地工作台构建，并打包了只读 `--mcp` stdio 服务（`geo_eval_summary`、`geo_robots_check`、`geo_bot_logs_analyze`、`audit_pages_summary`、`ledger_opportunity_summary`、`experiment_gate_check`）。
 
 真实的限制也写清楚：
 

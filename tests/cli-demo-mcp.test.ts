@@ -226,7 +226,7 @@ test('Read-only MCP server exposes safe tools and rejects unknown/mutating reque
     serverInfo: { name: string; version: string };
   };
   assert.equal(init.serverInfo.name, 'seo-geo-ledger-mcp');
-  assert.equal(init.serverInfo.version, '1.1.0');
+  assert.equal(init.serverInfo.version, '1.2.0');
 
   const list = (await handleMcpRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list' })) as {
     tools: { name: string }[];

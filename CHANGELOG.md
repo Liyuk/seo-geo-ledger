@@ -2,6 +2,24 @@
 
 All notable changes to `seo-geo-ledger` are documented in this file.
 
+## [1.2.0] - 2026-12-17
+
+### Added
+- **100% Browser-Local File Drop / Import Workflow (`src/shared/browser-import.ts`, `src/web/main.ts`):**
+  - Added drag-and-drop dropzone and multi-file `<input type="file" multiple>` supporting **Google Search Console `Queries.csv`** (both English `Top queries,Clicks,Impressions,CTR,Position` and Chinese `热门查询,点击次数,展示次数,点击率,排名` exports), **`robots.txt`**, **`llms.txt`**, and **CDN/server bot logs `.jsonl`**.
+  - Parsing and re-evaluation execute 100% client-side with zero uploads, dynamically updating KPI cards, rank-bucket CTR baselines, opportunity/cannibalization/content-gap flags, `llms.txt` navigation hygiene checks, AI crawler policy audits, and bot-log mismatch matrices while preserving Audit Integrity Guard invariants.
+  - Added **Download Sample CSV / 下载示例 CSV** and **Reset Sample Data / 恢复示例数据** controls.
+- **Shared Browser-Safe Core Modules (`src/ledger/gsc-core.ts`, `src/audit/llms-core.ts`):**
+  - Extracted zero-Node-dependency GSC CSV/ledger classification and `llms.txt` validation modules shared identically across CLI, tests, and browser bundles.
+- **Open-Source Packaging & Governance (`package.json`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/ISSUE_TEMPLATE/`):**
+  - Configured `"exports"` (`"."`, `"./audit"`, `"./geo"`, `"./ledger"`, `"./experiments"`, `"./types"`) and `"files"` (`["bin/", "dist/", "SKILL.md", "README.md", "README.zh-CN.md", "LICENSE"]`), and separated test compilation into `tsconfig.test.json` (`dist-tests/`) so `npm pack` contains only runtime artifacts.
+  - Added `CONTRIBUTING.md`, `SECURITY.md`, and YAML issue templates (`crawler-rule-update.yml`, `bug-report.yml`, `config.yml`).
+
+### Changed
+- **Investigative Newsroom & Editorial Ledger Visual Identity (`src/demo/dashboard-html.ts`, `src/web/charts.ts`, `src/web/i18n.ts`):**
+  - Redesigned the dashboard around a warm newsprint canvas (`#F8F7F4`), crisp ink (`#14181F`), editorial vermilion accent (`#C2410C`), teal evidence highlight (`#0F766E`), serif display masthead with hairline double-rule, and tabular monospace figures.
+  - Removed developer/demo header clutter (`Seed ...`, `演示种子`, `Zero external CDN`) while maintaining full EN/ZH bilingual parity (`?lang=en|zh`) and WCAG AA contrast.
+
 ## [1.1.0] - 2026-12-14
 
 ### Added

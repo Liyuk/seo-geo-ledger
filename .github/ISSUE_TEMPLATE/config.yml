@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security Vulnerability Reports
+    url: https://github.com/Liyuk/seo-geo-ledger/security/advisories/new
+    about: Please report security issues privately via GitHub Security Advisories instead of public issues.
+  - name: Competitive Landscape & Architecture Thesis
+    url: https://github.com/Liyuk/seo-geo-ledger/blob/main/docs/COMPETITIVE_LANDSCAPE.md
+    about: Read design invariants and explicit non-goals before requesting composite 0-100 scores or SaaS features.

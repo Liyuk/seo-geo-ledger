@@ -1,0 +1,51 @@
+name: Bug Report
+description: Report a bug in CLI audits, GSC CSV parsing, browser dropzone, SRM gates, or MCP tools.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please strip any private Search Console queries, customer URLs, or server IPs before pasting logs or CSV snippets.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Module
+      options:
+        - "Browser Dashboard / Local Dropzone (src/web/)"
+        - "GEO Evidence & Bot Logs (src/geo/)"
+        - "GSC & GenAI Ledger (src/ledger/)"
+        - "Page Contract & 301 Migration (src/audit/)"
+        - "Experiments, SRM & Triage (src/experiments/)"
+        - "CLI / Read-Only MCP (src/cli/)"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: seo-geo-ledger & Node.js Version
+      placeholder: "e.g. seo-geo-ledger 1.2.0, Node v24.18.0"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Anonymized Reproduction
+      description: Paste a minimal anonymized CSV header/row, robots.txt, JSONL log line, or command output.
+      render: text
+  - type: checkboxes
+    id: invariants
+    attributes:
+      label: Pre-flight Checks
+      options:
+        - label: I have redacted any private GSC data, API keys, or internal hostnames.
+          required: true
+        - label: I confirmed this is not requesting a composite 0–100 GEO score.
+          required: true

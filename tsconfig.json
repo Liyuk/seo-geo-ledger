@@ -19,6 +19,6 @@
     "declaration": true,
     "sourceMap": false
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts"],
-  "exclude": ["src/web/**/*.ts", "node_modules", "dist"]
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/web/**/*.ts", "tests/**/*.ts", "node_modules", "dist", "dist-tests"]
 }

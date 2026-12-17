@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-0f766e.svg)](LICENSE)
 [![Node 24](https://img.shields.io/badge/Node-24.18.0-339933.svg)](.node-version)
 
-[在线交互式 4 标签 Demo（Seed = 20261214）](https://liyuk.github.io/seo-geo-ledger/) · [English README](README.md) · [竞品对比与设计论证](docs/COMPETITIVE_LANDSCAPE.md) · [项目工程实录（博客稿）](docs/PROJECT_STORY.md)
+[在线交互式 4 标签工作台](https://liyuk.github.io/seo-geo-ledger/) · [English README](README.md) · [竞品对比与设计论证](docs/COMPETITIVE_LANDSCAPE.md) · [项目工程实录（博客稿）](docs/PROJECT_STORY.md) · [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md)
 
 ---
 
@@ -18,9 +18,20 @@
 2. **单次提问把随机波动误当信号。** 跑一次 ChatGPT 或 Perplexity 输出 `✅ CITED`，会把大模型的采样随机性和搜索引擎的抓取延迟当成改版收益。
 3. **静态构建验收、GSC 需求台账与实验统计各自孤立。** 上线前 HTML 页面合同、只增不改的 Search Console 查询、2026 年 12 月起缺少平均排名的 GSC GenAI 聚合数据，以及实验的样本比例失衡（SRM）门禁，需要同一份本地优先、不泄露私有数据到 `dist/` 的工程台账。
 
-`seo-geo-ledger` 使用 **Node 24 + 严格模式 TypeScript** 实现上述四层闭环，**零运行时第三方依赖**、**零外部 CDN 依赖**。
+`seo-geo-ledger` 使用 **Node 24 + 严格模式 TypeScript** 实现上述四层闭环，**零运行时第三方依赖**、**零外部 CDN 依赖**，并在工作台提供 **100% 浏览器本地文件拖放解析**（零上传）。
 
 ![GEO 证据状态机与审计完整性守卫看板（中文版）](docs/screenshots/hero-zh.webp)
+
+---
+
+## 100% 浏览器本地工作流（零上传）
+
+打开[在线交互式工作台](https://liyuk.github.io/seo-geo-ledger/)（或本地预览 `docs/`），即可直接在浏览器拖入或选择本地文件：
+
+- **Google Search Console `Queries.csv`：** 同时兼容英文表头（`Top queries,Clicks,Impressions,CTR,Position`）与中文表头（`热门查询,点击次数,展示次数,点击率,排名`），即时重算 KPI 卡片、排名分桶中位数 CTR 基线、`sprint` / `low-ctr` / `cannibalization` / 内容缺口标记与三问可回答性门禁。
+- **`robots.txt` 与 `llms.txt`：** 实时重算搜索/训练/用户触发三类 AI 爬虫策略与 `llms.txt` 导航卫生（`dist/` 存在性、非 `noindex`、Canonical 一致性）。
+- **CDN / 服务端爬虫访问日志（`.jsonl`）：** 实时重算 AI 爬虫访问矩阵与策略偏差（禁爬仍返 `200`、放行遭 WAF `403/429` 拦截）。
+- **即时体验工具：** 一键点击 **下载示例 CSV**（中英文自动适配）即可测试完整流程，点击 **恢复示例数据** 随时重置。
 
 ---
 
@@ -105,11 +116,20 @@ node bin/seo-geo-ledger.mjs exp triage --packet incident.json --json
 node bin/seo-geo-ledger.mjs --mcp
 ```
 
+## 编程接口导出（ESM + TypeScript）
+
+```ts
+import { auditPages, auditMigrationRules } from 'seo-geo-ledger/audit';
+import { evaluateGeoLedger, analyzeBotLogs, auditRobotsPolicies } from 'seo-geo-ledger/geo';
+import { parseGscCsv, buildLedgerReport } from 'seo-geo-ledger/ledger';
+import { evaluateExperimentProtocol, buildIncidentTriagePacket } from 'seo-geo-ledger/experiments';
+```
+
 ---
 
 ## 融合的竞品能力 vs 刻意排除的边界
 
-| 参考工具 | `seo-geo-ledger`（`v1.1.0`）融合的能力 | 刻意排除的内容与原因 |
+| 参考工具 | `seo-geo-ledger`（`v1.2.0`）融合的能力 | 刻意排除的内容与原因 |
 |---|---|---|
 | **geo-seo-claude** | AI 爬虫 `robots.txt` 检查与可选 `llms.txt` 校验（严格限定为导航卫生） | **黑箱 `0–100` 总分与客户提案 PDF 漏斗** —— 复合分数掩盖回答谬误，且跳过 `robots.txt` 屏蔽页后极易幻觉报错 |
 | **Elmo** | 可由原始回答重算指标、`fanOutQueries[]` 子查询跟踪与只读 MCP 接口 | **Docker + PostgreSQL + 无头浏览器爬虫依赖** —— 保持零运行时依赖与 Git 本地台账轻量化 |
@@ -130,6 +150,9 @@ node bin/seo-geo-ledger.mjs --mcp
 
 ---
 
-## 开源协议
+## 贡献、安全与开源协议
 
-MIT — 见 [LICENSE](LICENSE)。
+- [CONTRIBUTING.md](CONTRIBUTING.md) —— 本地校验命令、工程不变量与爬虫规则提交流程
+- [SECURITY.md](SECURITY.md) —— 隐私边界与安全漏洞报告方式
+- [CHANGELOG.md](CHANGELOG.md) —— 版本变更记录（`v1.2.0`）
+- MIT — 见 [LICENSE](LICENSE)。

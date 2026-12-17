@@ -31,9 +31,10 @@ jobs:
       - name: Rebuild deterministic synthetic demo dashboard
         run: npm run build:demo
 
-      - name: Verify CLI entrypoint smoke checks
+      - name: Verify CLI entrypoint & package contents smoke checks
         run: |
           node bin/seo-geo-ledger.mjs --help
+          npm pack --dry-run
           node -e 'import("./dist/src/demo/synthetic-dataset.js").then(async m => {
             const d = await m.buildSyntheticDemoDataset();
             if (

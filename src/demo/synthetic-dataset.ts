@@ -1186,6 +1186,8 @@ export async function buildSyntheticDemoDataset(): Promise<DemoDatasetBundle> {
     seed: DEMO_SEED,
     generatedAt: '2026-12-14T08:00:00Z',
     domain: origin,
+    robotsTxt: geoRobotsTxt,
+    botLogRows: syntheticBotLogs,
     geoReport,
     botLogReport,
     ledgerReport,
